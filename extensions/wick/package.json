@@ -1,0 +1,117 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "otherhours-wick",
+  "title": "Wick",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Check a GitLab runner and review local file renames.",
+  "icon": "lantern.png",
+  "author": "otherhours",
+  "categories": [
+    "Developer Tools",
+    "Productivity"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "commands": [
+    {
+      "name": "runner-status",
+      "title": "Runner Status",
+      "description": "Inspect a runner host over SSH",
+      "mode": "view"
+    },
+    {
+      "name": "runner-menu",
+      "title": "Runner Menu Bar",
+      "description": "Show the runner service state in the menu bar",
+      "mode": "menu-bar",
+      "interval": "10m",
+      "disabledByDefault": true
+    },
+    {
+      "name": "rename-files",
+      "title": "Rename Files",
+      "description": "Preview, apply, and undo suggested filenames with Codex or your own API key",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "runnerHost",
+      "title": "Runner SSH Alias",
+      "description": "Alias in your SSH config for a Debian or Ubuntu GitLab runner",
+      "type": "textfield",
+      "required": false
+    },
+    {
+      "name": "renameModel",
+      "title": "Ollama Model",
+      "description": "Installed local model used to propose filenames",
+      "type": "textfield",
+      "default": "llama3.2",
+      "required": false
+    },
+    {
+      "name": "renameProvider",
+      "title": "Rename Provider",
+      "type": "dropdown",
+      "required": false,
+      "description": "Automatic prefers a signed-in Codex CLI, then a configured OpenAI API key.",
+      "default": "auto",
+      "data": [
+        {
+          "title": "Automatic (Codex first)",
+          "value": "auto"
+        },
+        {
+          "title": "Codex CLI",
+          "value": "codex"
+        },
+        {
+          "title": "OpenAI API key",
+          "value": "openai"
+        },
+        {
+          "title": "Local Ollama",
+          "value": "ollama"
+        }
+      ]
+    },
+    {
+      "name": "openaiKey",
+      "title": "OpenAI API Key",
+      "type": "password",
+      "required": false,
+      "description": "Optional. Uses OPENAI_API_KEY from the Raycast environment when empty."
+    },
+    {
+      "name": "openaiModel",
+      "title": "OpenAI API Model",
+      "type": "textfield",
+      "default": "gpt-4.1-mini",
+      "required": false,
+      "description": "Model supporting structured outputs for OpenAI API key previews."
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist -o dist",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.*",
+    "bundle": "ray bundle"
+  },
+  "dependencies": {
+    "@raycast/api": "2.15.1",
+    "fast-glob": "3.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "tsx": "^4.22.4",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.22.2"
+  }
+}

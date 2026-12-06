@@ -1,0 +1,19 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+verify:
+  image: node:24-bookworm
+  tags: [saas-linux-small-amd64]
+  script:
+    - sh -n scripts/open-atlas.sh
+    - sh -n extensions/wick/assets/runner-report.sh
+    - cd extensions/wick
+    - npm ci --no-fund --no-audit
+    - npm test
+    - npm run typecheck
+    - npm run bundle
+  artifacts:
+    paths:
+      - extensions/wick/otherhours-wick.rayext
