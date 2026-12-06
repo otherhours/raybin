@@ -199,7 +199,7 @@ test("files changed while Ollama is preparing proposals cannot become the accept
         return [{ from: "before.txt", to: "after.txt" }];
       },
     }),
-    /changed while Ollama/,
+    /changed while the model/,
   );
   assert.deepEqual(readdirSync(folder), ["before.txt"]);
   assert.deepEqual(readdirSync(state), []);
@@ -215,4 +215,32 @@ test("a dangling symlink at the proposed destination is preserved", async (t) =>
   symlinkSync("missing.txt", join(folder, "next.txt"));
   assert.throws(() => executeSaved("apply", record.id, state), /occupied/);
   assert.equal(readlinkSync(join(folder, "next.txt")), "missing.txt");
+});
+
+test("Codex previews omit excerpts by default and applying a saved plan doesn't consult the provider", async (t) => {
+  const { folder, state } = fixture(t, { "before.txt": "private excerpt" });
+  let calls = 0;
+  const provider = { kind: "codex", binary: "/example/codex" };
+  const record = await preview(folder, state, {
+    settings: defaultSettings,
+    provider,
+    propose: async ({ files }) => {
+      calls++;
+      assert.equal(files[0].preview, undefined);
+      return [{ from: "before.txt", to: "after.txt" }];
+    },
+  });
+  executeSaved("apply", record.id, state);
+  executeSaved("undo", record.id, state);
+  assert.equal(calls, 1);
+  assert.equal(record.provider, "codex");
+  await preview(folder, state, {
+    settings: defaultSettings,
+    provider,
+    includeExcerpts: true,
+    propose: async ({ files }) => {
+      assert.equal(files[0].preview, "private excerpt");
+      return [];
+    },
+  });
 });

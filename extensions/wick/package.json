@@ -32,7 +32,7 @@
     {
       "name": "rename-files",
       "title": "Rename Files",
-      "description": "Preview, apply, and undo filename suggestions from local Ollama",
+      "description": "Preview, apply, and undo suggested filenames with Codex or your own API key",
       "mode": "view"
     }
   ],
@@ -51,6 +51,47 @@
       "type": "textfield",
       "default": "llama3.2",
       "required": false
+    },
+    {
+      "name": "renameProvider",
+      "title": "Rename Provider",
+      "type": "dropdown",
+      "required": false,
+      "description": "Automatic prefers a signed-in Codex CLI, then a configured OpenAI API key.",
+      "default": "auto",
+      "data": [
+        {
+          "title": "Automatic (Codex first)",
+          "value": "auto"
+        },
+        {
+          "title": "Codex CLI",
+          "value": "codex"
+        },
+        {
+          "title": "OpenAI API key",
+          "value": "openai"
+        },
+        {
+          "title": "Local Ollama",
+          "value": "ollama"
+        }
+      ]
+    },
+    {
+      "name": "openaiKey",
+      "title": "OpenAI API Key",
+      "type": "password",
+      "required": false,
+      "description": "Optional. Uses OPENAI_API_KEY from the Raycast environment when empty."
+    },
+    {
+      "name": "openaiModel",
+      "title": "OpenAI API Model",
+      "type": "textfield",
+      "default": "gpt-4.1-mini",
+      "required": false,
+      "description": "Model supporting structured outputs for OpenAI API key previews."
     }
   ],
   "scripts": {

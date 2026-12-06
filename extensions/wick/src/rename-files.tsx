@@ -8,9 +8,11 @@ import {
   confirmAlert,
   environment,
   getPreferenceValues,
+  openExtensionPreferences,
   showToast,
   Toast,
 } from "@raycast/api";
+import { resolveProvider, type Provider } from "./rename/provider";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { useEffect, useRef, useState } from "react";
@@ -25,7 +27,7 @@ import {
 
 const stateDir = join(environment.supportPath, "plans");
 const recordName = /^[a-f0-9-]{36}\.json$/;
-type FolderForm = { folder: string[]; instruction: string };
+type FolderForm = { folder: string[]; instruction: string; excerpts?: boolean };
 
 export default function Command() {
   const [plan, setPlan] = useState<SavedPlan>();
@@ -35,10 +37,29 @@ export default function Command() {
   );
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const model =
-    getPreferenceValues<{ renameModel?: string }>().renameModel?.trim() ||
-    defaultSettings.model;
-
+  const [provider, setProvider] = useState<Provider>();
+  const [providerError, setProviderError] = useState("");
+  useEffect(() => {
+    let active = true;
+    resolveProvider(getPreferenceValues())
+      .then((value) => {
+        if (active) setProvider(value);
+      })
+      .catch((error) => {
+        if (active) setProviderError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const providerLabel =
+    provider?.kind === "codex"
+      ? "Codex CLI"
+      : provider?.kind === "openai"
+        ? "OpenAI API (" + provider.model + ")"
+        : provider?.kind === "ollama"
+          ? "Local Ollama (" + provider.model + ")"
+          : "";
   async function run(work: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -76,14 +97,27 @@ export default function Command() {
       await showToast(Toast.Style.Failure, "Choose a folder");
       return;
     }
+    if (!provider) {
+      await showToast(
+        Toast.Style.Failure,
+        providerError || "Checking available providers…",
+      );
+      return;
+    }
     await run(async () => {
       const settings = {
         ...defaultSettings,
-        model,
+        model:
+          provider.kind === "ollama" ? provider.model : defaultSettings.model,
         prompt: values.instruction.trim() || defaultSettings.prompt,
       };
       const saved = await withLock(stateDir, () =>
-        preview(folder, stateDir, { settings }),
+        preview(folder, stateDir, {
+          settings,
+          provider,
+          includeExcerpts:
+            provider.kind === "ollama" || values.excerpts === true,
+        }),
       );
       setPlan(saved);
       setScreen("review");
@@ -224,7 +258,14 @@ export default function Command() {
       navigationTitle="Rename Files"
       actions={
         <ActionPanel>
-          <Action.SubmitForm title="Preview Renames" onSubmit={create} />
+          {provider && (
+            <Action.SubmitForm title="Preview Renames" onSubmit={create} />
+          )}
+          <Action
+            title="Configure Rename Provider"
+            icon={Icon.Gear}
+            onAction={openExtensionPreferences}
+          />
           {historyAction}
         </ActionPanel>
       }
@@ -241,8 +282,19 @@ export default function Command() {
         title="Instructions"
         placeholder={defaultSettings.prompt}
       />
+      {provider && provider.kind !== "ollama" && (
+        <Form.Checkbox
+          id="excerpts"
+          label="Include up to 400 bytes from each supported text file"
+          defaultValue={false}
+        />
+      )}
       <Form.Description
-        text={`Ollama (${model}) receives filenames and short text excerpts from up to 50 files in this folder. Review the proposed names before applying.`}
+        text={
+          provider
+            ? `Preview with ${providerLabel}. ${provider.kind === "ollama" ? "The local model receives filenames, sizes and short text excerpts." : "Filenames, sizes and your instructions are sent for model processing. Text excerpts are optional."} Up to 50 files. Review the suggested names before applying.`
+            : providerError || "Checking available providers…"
+        }
       />
     </Form>
   );

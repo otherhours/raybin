@@ -6,7 +6,7 @@ Wick brings runner checks and reviewed file renames to Raycast on macOS. Open At
 | --- | --- |
 | Runner Status | Check the runner service, version, root disk and pending upgrades on a Debian or Ubuntu machine over SSH. |
 | Runner Menu Bar | Show that same runner's state in the menu bar. Enable this optional command in Raycast to refresh every ten minutes. |
-| Rename Files | Choose a folder and review filename suggestions from Ollama. Apply the saved plan or reopen it later to undo it. |
+| Rename Files | Choose a folder and review filename suggestions from Codex, OpenAI or Ollama. Apply the saved plan or reopen it later to undo it. |
 | Open Atlas | Open your hosted Atlas URL or start your existing local Atlas installation. |
 
 ## Install Wick
@@ -27,7 +27,11 @@ Set **Runner SSH Alias** in Wick's extension preferences. Use an alias already c
 
 ### Rename Files
 
-Run Ollama locally with a downloaded model, then choose its name in Wick preferences. The default is `llama3.2`. Choose a folder and optionally enter your naming instructions. The preview sends names, sizes and up to 400 bytes from supported text files to the Ollama service on loopback. Use a locally installed model for local processing.
+By default, Wick uses your signed-in local Codex CLI. Run `codex login` once. Raycast checks your PATH, common macOS install locations and the bundled Codex CLI. The CLI runs in a temporary directory and returns a structured suggestion list.
+
+If a signed-in CLI is unavailable, Automatic uses your **OpenAI API Key** preference or `OPENAI_API_KEY` from Raycast’s environment. API usage is billed to that key. You can also explicitly select **Codex CLI**, **OpenAI API key** or **Local Ollama** in **Rename Provider**. The form shows the selected provider before you submit. Failed previews stay on the selected provider.
+
+Codex and OpenAI receive relative filenames, sizes and your naming instructions. Enable **Include text excerpts** on the form to also send up to 400 bytes per supported text file. The Ollama option retains its existing excerpt behavior and uses the configured local model.
 
 Review the old and new names, then choose **Apply Reviewed Renames** in the action panel. Wick applies eligible entries from that saved plan. **Saved Plans** lets you reopen an earlier review and undo completed changes while the files still match the journal. Each preview covers up to 50 files at the top level of the folder.
 

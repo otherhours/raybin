@@ -24,6 +24,7 @@ import {
   sep,
 } from "node:path";
 import { applyPlan, buildPlan } from "./apply.ts";
+import { ProviderError } from "./provider.ts";
 import { proposeRenames } from "./propose.ts";
 import { listFiles } from "./walk.ts";
 import { isSafeRelativePath } from "./sanitize.ts";
@@ -165,7 +166,12 @@ function readSettings(directory) {
 export async function preview(
   folderInput,
   directory,
-  { propose = proposeRenames, settings = readSettings(directory) } = {},
+  {
+    propose = proposeRenames,
+    settings = readSettings(directory),
+    provider,
+    includeExcerpts = !provider || provider.kind === "ollama",
+  } = {},
 ) {
   const folder = safeFolder(folderInput);
   settings = validateSettings(settings);
@@ -174,14 +180,14 @@ export async function preview(
     recursive: settings.recursive,
     includeHidden: settings.includeHidden,
     maxFiles: settings.maxFiles,
-    previewBytes: 400,
+    previewBytes: includeExcerpts ? 400 : 0,
   });
   const originalFolderIdentity = folderIdentity(folder);
   const originalIdentities = Object.fromEntries(
     files.map((file) => [file.relative, fileIdentity(folder, file.relative)]),
   );
   console.log(
-    `Reviewing ${files.length} file(s) with local Ollama. No names are changed by preview.`,
+    `Reviewing ${files.length} file(s). No names are changed by preview.`,
   );
   let proposals;
   try {
@@ -190,14 +196,16 @@ export async function preview(
       prompt: settings.prompt,
       model: settings.model,
       host: settings.host,
+      provider,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ProviderError) throw error;
     throw new Error(
-      "The local Ollama model could not return a valid rename plan. Check Ollama and the selected model, then preview again.",
+      "The provider could not return a valid rename plan. Check the connection and model, then preview again.",
     );
   }
   if (!Array.isArray(proposals) || proposals.length > settings.maxFiles)
-    throw new Error("The local model returned an invalid rename plan.");
+    throw new Error("The model returned an invalid rename plan.");
   const known = new Set(files.map((file) => file.relative));
   for (const proposal of proposals) {
     if (
@@ -219,13 +227,13 @@ export async function preview(
     positions = Object.create(null);
   if (!sameIdentity(originalFolderIdentity, folderIdentity(folder)))
     throw new Error(
-      "The selected folder changed while Ollama was preparing proposals. Preview again.",
+      "The selected folder changed while the model was preparing proposals. Preview again.",
     );
   for (const proposal of approved) {
     const original = originalIdentities[proposal.from];
     if (!sameIdentity(original, fileIdentity(folder, proposal.from)))
       throw new Error(
-        "A file changed while Ollama was preparing proposals. No filenames were changed; preview again.",
+        "A file changed while the model was preparing proposals. No filenames were changed; preview again.",
       );
     identities[proposal.from] = original;
     positions[proposal.from] = proposal.from;
@@ -250,7 +258,11 @@ export async function preview(
     identities,
     positions,
     folderIdentity: originalFolderIdentity,
-    model: settings.model,
+    provider: provider?.kind ?? "ollama",
+    model:
+      provider?.kind === "codex"
+        ? undefined
+        : (provider?.model ?? settings.model),
   };
   saveRecord(directory, record);
   saveJSON(join(directory, "latest.json"), { id: record.id });

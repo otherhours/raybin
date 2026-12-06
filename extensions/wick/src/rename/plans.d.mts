@@ -1,3 +1,4 @@
+import type { Provider } from "./provider";
 export interface SavedPlan {
   id: string;
   folder: string;
@@ -27,7 +28,11 @@ export const defaultSettings: {
 export function preview(
   folder: string,
   directory: string,
-  options: { settings: typeof defaultSettings },
+  options: {
+    settings: typeof defaultSettings;
+    provider?: Provider;
+    includeExcerpts?: boolean;
+  },
 ): Promise<SavedPlan>;
 export function loadRecord(directory: string, id: string): SavedPlan;
 export function executeSaved(
