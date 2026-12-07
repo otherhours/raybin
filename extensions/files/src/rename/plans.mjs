@@ -1,4 +1,3 @@
-// Saved, reviewable desktop plans over Wick's existing rename primitives.
 import { randomUUID } from "node:crypto";
 import {
   constants,
@@ -312,7 +311,7 @@ export function loadRecord(directory, id) {
     record.canApply = false;
     record.canUndo = record.applied > 0;
     record.message =
-      "Wick recovered an interrupted rename journal. Review and undo the completed changes before creating a new plan.";
+      "Rename Files recovered an interrupted rename journal. Review and undo the completed changes before creating a new plan.";
     saveRecord(directory, record);
   }
   return record;

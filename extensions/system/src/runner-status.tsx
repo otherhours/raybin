@@ -19,7 +19,7 @@ export default function Command() {
         />
       )}
       <Action
-        title="Configure Wick"
+        title="Configure System"
         icon={Icon.Gear}
         onAction={openExtensionPreferences}
       />
@@ -57,7 +57,7 @@ export default function Command() {
                 : "Choose a runner host"
           }
           description={
-            error || (host ? host : "Set the SSH alias in Wick preferences.")
+            error || (host ? host : "Set the SSH alias in System preferences.")
           }
           actions={actions}
         />

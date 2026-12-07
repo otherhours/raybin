@@ -15,7 +15,7 @@ export default function Command() {
     <MenuBarExtra
       icon={Icon.Terminal}
       title={state}
-      tooltip={host || "Wick runner"}
+      tooltip={host || "Runner status"}
       isLoading={loading}
     >
       {report && (
@@ -33,7 +33,7 @@ export default function Command() {
       />
       {host && <MenuBarExtra.Item title="Refresh" onAction={refresh} />}
       <MenuBarExtra.Item
-        title="Configure Wick"
+        title="Configure System"
         onAction={openExtensionPreferences}
       />
     </MenuBarExtra>

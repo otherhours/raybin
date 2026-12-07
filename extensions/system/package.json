@@ -1,0 +1,61 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "raytchet-system",
+  "title": "System",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Inspect machines and services from Raycast.",
+  "icon": "system.png",
+  "author": "otherhours",
+  "categories": [
+    "Developer Tools",
+    "Productivity"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "commands": [
+    {
+      "name": "runner-status",
+      "title": "Runner Status",
+      "description": "Inspect a runner host over SSH",
+      "mode": "view"
+    },
+    {
+      "name": "runner-menu",
+      "title": "Runner Menu Bar",
+      "description": "Show the runner service state in the menu bar",
+      "mode": "menu-bar",
+      "interval": "10m",
+      "disabledByDefault": true
+    }
+  ],
+  "preferences": [
+    {
+      "name": "runnerHost",
+      "title": "Runner SSH Alias",
+      "description": "Alias in your SSH config for a Debian or Ubuntu GitLab runner",
+      "type": "textfield",
+      "required": false
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist -o dist",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.*",
+    "bundle": "ray bundle"
+  },
+  "dependencies": {
+    "@raycast/api": "2.15.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "tsx": "^4.22.4",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.22.2"
+  }
+}

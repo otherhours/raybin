@@ -3,7 +3,7 @@
 # @raycast.title Open Atlas
 # @raycast.mode compact
 # @raycast.icon 🗺️
-# @raycast.packageName Wick
+# @raycast.packageName Raytchet
 # @raycast.description Open hosted Atlas or launch the local dashboard.
 
 set -eu

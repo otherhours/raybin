@@ -90,7 +90,7 @@ test("failed BYOK requests surface the status without echoing provider content o
   );
 });
 test("Codex CLI adapter passes input on stdin and consumes its schema-bound result", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "wick-cli-test-"));
+  const dir = await mkdtemp(join(tmpdir(), "raytchet-files-cli-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const cli = join(dir, "codex");
   await writeFile(

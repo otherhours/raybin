@@ -19,7 +19,7 @@ import {
 } from "../src/rename/plans.mjs";
 
 function fixture(t, files) {
-  const root = mkdtempSync(join(tmpdir(), "wick-rename-test-"));
+  const root = mkdtempSync(join(tmpdir(), "raytchet-files-rename-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const folder = join(root, "files");
   const state = join(root, "config", "rename");
