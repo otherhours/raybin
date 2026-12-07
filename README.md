@@ -49,3 +49,21 @@ In Raycast choose **Settings → Script Commands → Add Script Directory** and 
 ## Verify and package
 
 In `extensions/wick`, run `npm test`, `npm run typecheck` and `npm run build`. Use `npm run bundle` to produce `otherhours-wick.rayext`. GitLab CI checks the commands and retains that bundle as a job artifact.
+
+## Compare two Macs without Cloud Sync
+
+From the repository root on your reference Mac, create a baseline with Node. This script uses built-in Node modules and the macOS `plutil` command.
+
+```sh
+node tools/raycast-setup.mjs --save raycast-setup.jsonl
+```
+
+Copy the file to the other Mac, or commit it to a shared private repo. From the second checkout, run the command below with the path to that baseline.
+
+```sh
+node tools/raycast-setup.mjs --check raycast-setup.jsonl
+```
+
+The diff marks baseline entries with `-` and this Mac’s entries with `+`. The check exits with 0 for a match, 1 for differences, and 2 for an error. Run the script without arguments to print the inventory. Each record comes from the Raycast app version or an extension manifest in `~/.config/raycast/extensions/` and lists the extension, its declared commands, and its version when available.
+
+The inventory covers files on disk. Command enablement, registered Script Command directories, aliases, hotkeys, and preference values are outside its scope. To transfer Store extensions and shortcuts, run **Export Settings & Data** on the reference Mac and **Import Settings & Data** on the other. Select the categories you want. For Wick and Open Atlas, follow the installation steps above on each Mac. [Raycast import and export guide](https://manual.raycast.com/import-export)
