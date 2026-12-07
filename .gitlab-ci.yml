@@ -1,3 +1,12 @@
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.v2.gitlab-ci.yml
+
+variables:
+  AST_ENABLE_MR_PIPELINES: "true"
+  GITLAB_ADVANCED_SAST_ENABLED: "true"
+
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -26,3 +35,12 @@ verify-extension:
   artifacts:
     paths:
       - extensions/$EXTENSION/raytchet-$EXTENSION.rayext
+
+gitlab-advanced-sast:
+  allow_failure: false
+
+secret_detection:
+  allow_failure: false
+
+dependency-scanning:
+  allow_failure: false

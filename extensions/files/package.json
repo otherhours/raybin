@@ -81,8 +81,7 @@
     "bundle": "ray bundle"
   },
   "dependencies": {
-    "@raycast/api": "2.15.1",
-    "fast-glob": "3.3.3"
+    "@raycast/api": "2.15.1"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

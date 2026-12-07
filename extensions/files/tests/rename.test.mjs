@@ -7,6 +7,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import {
   preview,
   validateSettings,
 } from "../src/rename/plans.mjs";
+import { listFiles } from "../src/rename/walk.ts";
 
 function fixture(t, files) {
   const root = mkdtempSync(join(tmpdir(), "raytchet-files-rename-test-"));
@@ -243,4 +245,22 @@ test("Codex previews omit excerpts by default and applying a saved plan doesn't 
       return [];
     },
   });
+});
+
+test("file discovery respects recursion, hidden entries, exclusions, symlinks and the sorted limit", async (t) => {
+  const { folder } = fixture(t, { "z.txt": "", ".hidden": "", "Thumbs.db": "" });
+  for (const directory of ["sub", ".private", "sub/node_modules", "sub/.git"]) {
+    mkdirSync(join(folder, directory));
+    writeFileSync(join(folder, directory, "entry.txt"), "");
+  }
+  symlinkSync(join(folder, "sub"), join(folder, "linked-dir"));
+  symlinkSync(join(folder, "z.txt"), join(folder, "linked-file"));
+  const names = async (options) =>
+    (await listFiles({ folderPath: folder, ...options })).map((entry) => entry.relative);
+
+  assert.deepEqual(await names({}), ["z.txt"]);
+  assert.deepEqual(await names({ recursive: true, maxFiles: 1 }), ["sub/entry.txt"]);
+  assert.deepEqual(await names({ recursive: true, includeHidden: true }), [
+    ".hidden", ".private/entry.txt", "sub/entry.txt", "z.txt",
+  ]);
 });
