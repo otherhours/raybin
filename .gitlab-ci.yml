@@ -1,19 +1,46 @@
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.v2.gitlab-ci.yml
+
+variables:
+  AST_ENABLE_MR_PIPELINES: "true"
+  GITLAB_ADVANCED_SAST_ENABLED: "true"
+
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
-verify:
+default:
   image: node:24-bookworm
   tags: [saas-linux-small-amd64]
+
+verify-scripts:
   script:
     - sh -n scripts/open-atlas.sh
-    - sh -n extensions/wick/assets/runner-report.sh
-    - cd extensions/wick
+    - node --test tests/atlas.test.mjs
+
+verify-extension:
+  parallel:
+    matrix:
+      - EXTENSION: [files, system]
+  script:
+    - cd "extensions/$EXTENSION"
+    - if [ "$EXTENSION" = system ]; then sh -n assets/runner-report.sh; fi
     - npm ci --no-fund --no-audit
     - npm test
     - npm run typecheck
     - npm run bundle
   artifacts:
     paths:
-      - extensions/wick/otherhours-wick.rayext
+      - extensions/$EXTENSION/raytchet-$EXTENSION.rayext
+
+gitlab-advanced-sast:
+  allow_failure: false
+
+secret_detection:
+  allow_failure: false
+
+dependency-scanning:
+  allow_failure: false

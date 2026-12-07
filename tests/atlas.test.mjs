@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const script = resolve("../../scripts/open-atlas.sh");
+const script = fileURLToPath(new URL("../scripts/open-atlas.sh", import.meta.url));
 test("launches an explicit Atlas executable even when its path contains spaces", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "atlas-script-"));
   t.after(() => rmSync(dir, { force: true, recursive: true }));

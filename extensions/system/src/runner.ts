@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 export function sshArguments(host: string) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(host)) {
-    throw new Error("Set a valid SSH alias in Wick preferences.");
+    throw new Error("Set a valid SSH alias in System preferences.");
   }
   return [
     "-T",
@@ -24,7 +24,7 @@ export function parseReport(output: string) {
     .trimEnd()
     .split(/\r?\n/);
   if (
-    marker !== "wick-runner-v1" ||
+    marker !== "raytchet-system-runner-v1" ||
     !hostname ||
     !state ||
     !version ||

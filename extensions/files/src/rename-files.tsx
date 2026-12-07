@@ -267,6 +267,7 @@ export default function Command() {
             onAction={openExtensionPreferences}
           />
           {historyAction}
+          <Action.ShowInFinder title="Show Plans Folder in Finder" path={stateDir} />
         </ActionPanel>
       }
     >

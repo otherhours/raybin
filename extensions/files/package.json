@@ -1,11 +1,11 @@
 {
   "$schema": "https://www.raycast.com/schemas/extension.json",
-  "name": "otherhours-wick",
-  "title": "Wick",
+  "name": "raytchet-files",
+  "title": "Files",
   "version": "0.1.0",
   "private": true,
-  "description": "Check a GitLab runner and review local file renames.",
-  "icon": "lantern.png",
+  "description": "Review, apply, and undo local file renames.",
+  "icon": "files.png",
   "author": "otherhours",
   "categories": [
     "Developer Tools",
@@ -16,20 +16,6 @@
   ],
   "commands": [
     {
-      "name": "runner-status",
-      "title": "Runner Status",
-      "description": "Inspect a runner host over SSH",
-      "mode": "view"
-    },
-    {
-      "name": "runner-menu",
-      "title": "Runner Menu Bar",
-      "description": "Show the runner service state in the menu bar",
-      "mode": "menu-bar",
-      "interval": "10m",
-      "disabledByDefault": true
-    },
-    {
       "name": "rename-files",
       "title": "Rename Files",
       "description": "Preview, apply, and undo suggested filenames with Codex or your own API key",
@@ -37,13 +23,6 @@
     }
   ],
   "preferences": [
-    {
-      "name": "runnerHost",
-      "title": "Runner SSH Alias",
-      "description": "Alias in your SSH config for a Debian or Ubuntu GitLab runner",
-      "type": "textfield",
-      "required": false
-    },
     {
       "name": "renameModel",
       "title": "Ollama Model",
@@ -102,8 +81,7 @@
     "bundle": "ray bundle"
   },
   "dependencies": {
-    "@raycast/api": "2.15.1",
-    "fast-glob": "3.3.3"
+    "@raycast/api": "2.15.1"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

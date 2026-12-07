@@ -1,6 +1,6 @@
 import { closeSync, openSync, readSync, statSync } from "fs";
 import { basename, extname, join } from "path";
-import fg from "fast-glob";
+import { readdir } from "node:fs/promises";
 import type { FileEntry } from "./types.js";
 
 const TEXT_EXTENSIONS = new Set([
@@ -18,12 +18,8 @@ const TEXT_EXTENSIONS = new Set([
   ".rtf",
 ]);
 
-const DEFAULT_EXCLUSIONS = [
-  "**/node_modules/**",
-  "**/.git/**",
-  "**/.DS_Store",
-  "**/Thumbs.db",
-];
+const EXCLUDED_DIRECTORIES = new Set(["node_modules", ".git"]);
+const EXCLUDED_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
 export type WalkOptions = {
   folderPath: string;
@@ -43,23 +39,34 @@ export async function listFiles(options: WalkOptions): Promise<FileEntry[]> {
     previewBytes = 400,
   } = options;
 
-  const pattern = recursive ? "**/*" : "*";
-  const entries = await fg(pattern, {
-    cwd: folderPath,
-    onlyFiles: true,
-    dot: includeHidden,
-    absolute: false,
-    followSymbolicLinks: false,
-    ignore: DEFAULT_EXCLUSIONS,
-    suppressErrors: true,
-  });
+  const entries: string[] = [];
+  const pending = [""];
+  while (pending.length > 0) {
+    const directory = pending.pop()!;
+    const children = await readdir(join(folderPath, directory), {
+      withFileTypes: true,
+    }).catch(() => []);
+    for (const child of children) {
+      if (
+        EXCLUDED_NAMES.has(child.name) ||
+        (!includeHidden && child.name.startsWith("."))
+      ) continue;
+      const relative = join(directory, child.name);
+      if (child.isFile()) {
+        entries.push(relative);
+      } else if (
+        recursive && child.isDirectory() && !EXCLUDED_DIRECTORIES.has(child.name)
+      ) {
+        pending.push(relative);
+      }
+    }
+  }
 
   entries.sort((a, b) => a.localeCompare(b));
   const limited = entries.slice(0, maxFiles);
   const files: FileEntry[] = [];
 
-  for (const relativeRaw of limited) {
-    const relative = relativeRaw.replace(/\\/g, "/");
+  for (const relative of limited) {
     const abs = join(folderPath, relative);
     let size = 0;
     try {

@@ -68,7 +68,7 @@ export async function resolveProvider(
   const key = prefs.openaiKey?.trim() || envKey?.trim();
   if (!key || key.startsWith("op://"))
     throw new ProviderError(
-      "Sign in with codex login or set an OpenAI API key in Wick preferences.",
+      "Sign in with codex login or set an OpenAI API key in Files preferences.",
     );
   return {
     kind: "openai",
@@ -99,7 +99,7 @@ const schema = {
 };
 
 export async function askCodex(binary: string, prompt: string) {
-  const dir = await mkdtemp(join(tmpdir(), "wick-rename-"));
+  const dir = await mkdtemp(join(tmpdir(), "raytchet-files-rename-"));
   try {
     const schemaPath = join(dir, "schema.json"),
       resultPath = join(dir, "result.json");
