@@ -1,13 +1,17 @@
-# Otherhours for Raycast
+# Raytchet
 
-Wick brings runner checks and reviewed file renames to Raycast on macOS. Open Atlas is a separate Script Command for launching your personal records dashboard.
+Raytchet is the Otherhours repository for Raycast tools on macOS. It contains two things you can install independently.
+
+- **Wick** is the Raycast extension in [`extensions/wick/`](extensions/wick/). Its [package manifest](extensions/wick/package.json) defines the three commands listed below, and [`src/`](extensions/wick/src/) contains their implementations. Run Wick’s npm commands from `extensions/wick/`.
+- **Open Atlas** is a standalone [Raycast Script Command](scripts/open-atlas.sh) that launches your personal records dashboard. Add the `scripts/` directory to Raycast to use it.
+
+## Wick commands
 
 | Command | What it does |
 | --- | --- |
 | Runner Status | Check the runner service, version, root disk and pending upgrades on a Debian or Ubuntu machine over SSH. |
 | Runner Menu Bar | Show that same runner's state in the menu bar. Enable this optional command in Raycast to refresh every ten minutes. |
 | Rename Files | Choose a folder and review filename suggestions from Codex, OpenAI or Ollama. Apply the saved plan or reopen it later to undo it. |
-| Open Atlas | Open your hosted Atlas URL or start your existing local Atlas installation. |
 
 ## Install Wick
 
