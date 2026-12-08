@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askOpenAI, resolveProvider } from "../src/rename/provider";
+import { askOpenAI, resolveProvider, rowSchema } from "../src/providers";
 import { proposeRenames } from "../src/rename/propose";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +12,11 @@ test("automatic selection prefers a signed-in CLI over a configured key", async 
     { kind: "codex", binary: "/bin/codex" },
   );
   assert.deepEqual(
-    await resolveProvider({}, async () => undefined, "fixture"),
+    await resolveProvider(
+      { renameProvider: "auto" },
+      async () => undefined,
+      "fixture",
+    ),
     { kind: "openai", model: "gpt-4.1-mini", key: "fixture" },
   );
   await assert.rejects(
@@ -23,7 +27,7 @@ test("automatic selection prefers a signed-in CLI over a configured key", async 
     /codex login/,
   );
   await assert.rejects(
-    resolveProvider({}, async () => undefined, ""),
+    resolveProvider({ renameProvider: "auto" }, async () => undefined, ""),
     /OpenAI API key/,
   );
 });
@@ -79,8 +83,12 @@ test("failed BYOK requests surface the status without echoing provider content o
   await assert.rejects(
     askOpenAI(
       { kind: "openai", key: "fixture", model: "example" },
-      "test",
-      "input",
+      {
+        name: "sample",
+        instructions: "test",
+        input: "input",
+        schema: rowSchema("items", ["name"]),
+      },
       async () => new Response("private-provider-content", { status: 401 }),
     ),
     (error) =>

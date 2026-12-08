@@ -2,9 +2,9 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "raytchet-files",
   "title": "Files",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Review, apply, and undo local file renames.",
+  "description": "Rename, organize, and summarize selected files with your chosen LLM provider.",
   "icon": "files.png",
   "author": "otherhours",
   "categories": [
@@ -18,7 +18,19 @@
     {
       "name": "rename-files",
       "title": "Rename Files",
-      "description": "Preview, apply, and undo suggested filenames with Codex or your own API key",
+      "description": "Review, edit, apply, and undo suggested filenames",
+      "mode": "view"
+    },
+    {
+      "name": "organize-folder",
+      "title": "Organize Folder",
+      "description": "Review and undo suggested moves into chosen folders",
+      "mode": "view"
+    },
+    {
+      "name": "summarize-files",
+      "title": "Summarize Selected Files",
+      "description": "Summarize selected documents, scans, and screenshots",
       "mode": "view"
     }
   ],
@@ -26,26 +38,30 @@
     {
       "name": "renameModel",
       "title": "Ollama Model",
-      "description": "Installed local model used to propose filenames",
+      "description": "Installed local model for Files commands",
       "type": "textfield",
       "default": "llama3.2",
       "required": false
     },
     {
       "name": "renameProvider",
-      "title": "Rename Provider",
+      "title": "LLM Provider",
       "type": "dropdown",
       "required": false,
-      "description": "Automatic prefers a signed-in Codex CLI, then a configured OpenAI API key.",
-      "default": "auto",
+      "description": "Used by all Files commands. Legacy Automatic can fall back to your OpenAI API key at startup.",
+      "default": "codex",
       "data": [
         {
-          "title": "Automatic (Codex first)",
+          "title": "Automatic (legacy)",
           "value": "auto"
         },
         {
           "title": "Codex CLI",
           "value": "codex"
+        },
+        {
+          "title": "Antigravity CLI (Gemini)",
+          "value": "antigravity"
         },
         {
           "title": "OpenAI API key",
@@ -71,6 +87,20 @@
       "default": "gpt-4.1-mini",
       "required": false,
       "description": "Model supporting structured outputs for OpenAI API key previews."
+    },
+    {
+      "name": "codexModel",
+      "title": "Codex Model",
+      "type": "textfield",
+      "required": false,
+      "description": "Optional model override. Leave empty for the CLI default."
+    },
+    {
+      "name": "antigravityModel",
+      "title": "Antigravity Model",
+      "type": "textfield",
+      "required": false,
+      "description": "Optional model override. Leave empty for the CLI default."
     }
   ],
   "scripts": {
