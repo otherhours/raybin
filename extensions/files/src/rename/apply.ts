@@ -1,12 +1,16 @@
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   renameSync,
+  readdirSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "fs";
-import { dirname, join } from "path";
+import { basename, dirname, join } from "path";
 import { isSafeRelativePath } from "./sanitize.js";
 import type { RenamePlan, RenamePlanItem, RenameProposal } from "./types.js";
 
@@ -200,7 +204,11 @@ export type ApplyResult = {
 
 type UndoEntry = { from: string; to: string };
 
-export function applyPlan(plan: RenamePlan, undoLogPath?: string): ApplyResult {
+export function applyPlan(
+  plan: RenamePlan,
+  undoLogPath?: string,
+  beforeMove?: (item: RenamePlanItem) => void,
+): ApplyResult {
   const result: ApplyResult = {
     applied: 0,
     skipped: 0,
@@ -211,23 +219,25 @@ export function applyPlan(plan: RenamePlan, undoLogPath?: string): ApplyResult {
   const undo: UndoEntry[] = [];
   const createdAt = new Date().toISOString();
 
-  const persistUndo = (): void => {
-    if (!undoLogPath || undo.length === 0) return;
+  const persistUndo = (pending?: UndoEntry): void => {
+    if (!undoLogPath) return;
     mkdirSync(dirname(undoLogPath), { recursive: true });
-    writeFileSync(
-      undoLogPath,
-      JSON.stringify(
-        {
+    const temp = undoLogPath + "." + randomUUID() + ".tmp";
+    try {
+      writeFileSync(
+        temp,
+        JSON.stringify({
           folder: plan.folder,
           createdAt,
-          // Undo by renaming `from` (new name) back to `to` (original).
           renames: undo,
-        },
-        null,
-        2,
-      ) + "\n",
-      "utf8",
-    );
+          pending,
+        }),
+        { mode: 0o600, flag: "wx" },
+      );
+      renameSync(temp, undoLogPath);
+    } finally {
+      rmSync(temp, { force: true });
+    }
     result.undoLogPath = undoLogPath;
   };
 
@@ -257,13 +267,15 @@ export function applyPlan(plan: RenamePlan, undoLogPath?: string): ApplyResult {
 
   for (const item of ordered) {
     try {
+      beforeMove?.(item);
       assertSafeToRename(item.fromPath, item.toPath);
+      const step = { from: item.toName, to: item.fromName };
+      persistUndo(step);
       renameWithCaseSupport(item.fromPath, item.toPath);
-      undo.push({ from: item.toName, to: item.fromName });
+      undo.push(step);
       result.applied++;
       persistUndo();
     } catch (err) {
-      persistUndo();
       result.error = err instanceof Error ? err.message : String(err);
       throw Object.assign(
         new Error(
@@ -362,37 +374,21 @@ function temporaryRelative(fromRelative: string, tempBase: string): string {
   return `${fromRelative.slice(0, slash + 1)}${tempBase}`;
 }
 
-/** Case-only renames need a temp hop on case-insensitive volumes (macOS default). */
+/** Use the platform's no-clobber move for regular files on the same volume. */
 export function renameWithCaseSupport(fromPath: string, toPath: string): void {
-  if (fromPath !== toPath && fromPath.toLowerCase() === toPath.toLowerCase()) {
-    const tempPath = uniqueCaseTempPath(fromPath);
-    renameSync(fromPath, tempPath);
-    try {
-      // Destination must still be the same entry (case-insensitive) or absent.
-      if (pathExistsAsDifferentEntry(tempPath, toPath)) {
-        throw new Error(`refusing to overwrite existing path: ${toPath}`);
-      }
-      renameSync(tempPath, toPath);
-    } catch (err) {
-      try {
-        renameSync(tempPath, fromPath);
-      } catch {
-        // best-effort restore
-      }
-      throw err;
-    }
+  if (
+    fromPath.toLowerCase() === toPath.toLowerCase() &&
+    lstatSync(toPath, { throwIfNoEntry: false }) &&
+    !pathExistsAsDifferentEntry(fromPath, toPath) &&
+    !readdirSync(dirname(toPath)).includes(basename(toPath))
+  ) {
+    // APFS supports changing the spelling of one directory entry directly.
+    renameSync(fromPath, toPath);
     return;
   }
-  renameSync(fromPath, toPath);
-}
-
-function uniqueCaseTempPath(fromPath: string): string {
-  for (let n = 0; n < 1000; n++) {
-    const candidate =
-      n === 0
-        ? `${fromPath}.__rename_case__${process.pid}`
-        : `${fromPath}.__rename_case__${process.pid}_${n}`;
-    if (!existsSync(candidate)) return candidate;
-  }
-  throw new Error(`could not allocate free case-temp path for ${fromPath}`);
+  if (lstatSync(toPath, { throwIfNoEntry: false }))
+    throw new Error("Destination already exists");
+  execFileSync("/bin/mv", ["-n", fromPath, toPath], { stdio: "ignore" });
+  if (lstatSync(fromPath, { throwIfNoEntry: false }))
+    throw new Error("Could not move file without overwriting the destination.");
 }

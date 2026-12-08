@@ -10,6 +10,7 @@ export type FileEntry = {
   size: number;
   /** Optional truncated UTF-8 preview for text-like files. */
   preview?: string;
+  issue?: string;
 };
 
 export type RenameProposal = {

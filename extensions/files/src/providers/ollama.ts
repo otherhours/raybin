@@ -8,7 +8,8 @@ export type OllamaChatOptions = {
   model: string;
   messages: ChatMessage[];
   /** Request structured JSON from the model when supported. */
-  format?: "json";
+  format?: object;
+  signal?: AbortSignal;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
 };
@@ -54,14 +55,17 @@ export async function ollamaChat(
         stream: false,
         ...(format ? { format } : {}),
       }),
-      signal: controller.signal,
+      signal: options.signal
+        ? AbortSignal.any([controller.signal, options.signal])
+        : controller.signal,
     });
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
+    if (response.status === 404)
       throw new Error(
-        `Ollama ${response.status} from ${url}: ${body.slice(0, 200) || response.statusText}`,
+        "Ollama model unavailable. Install the configured model with ollama pull.",
       );
+    if (!response.ok) {
+      throw new Error(`Ollama ${response.status} from ${url}`);
     }
 
     const data = (await response.json()) as {
@@ -71,7 +75,9 @@ export async function ollamaChat(
     };
 
     if (data.error) {
-      throw new Error(`Ollama error: ${data.error}`);
+      throw new Error(
+        "Ollama could not generate a result with the selected model.",
+      );
     }
 
     const content = data.message?.content?.trim() ?? "";

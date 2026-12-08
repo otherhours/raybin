@@ -4,7 +4,7 @@ Raytchet is the Otherhours repository for Raycast tools on macOS. Commands are g
 
 | Area | Commands | Package |
 | --- | --- | --- |
-| Files | **Rename Files** previews, applies, and undoes filename changes. | [Files](extensions/files/) |
+| Files | **Rename Files**, **Organize Folder**, and **Summarize Selected Files** use your selected LLM provider. | [Files](extensions/files/) |
 | System | **Runner Status** checks a runner over SSH. **Runner Menu Bar** optionally refreshes its status every ten minutes. | [System](extensions/system/) |
 | Workflows | Reserved for the first named routine that coordinates multiple steps. Create its folder and package when that routine exists. | — |
 
@@ -31,15 +31,27 @@ If you have saved rename plans, keep the old extension installed until you verif
 
 Set **Runner SSH Alias** in System’s extension preferences. Use an alias already configured in your SSH config that connects non-interactively with a known host key. The check uses the current APT package lists and displays an unavailable count if the query fails. It runs on demand unless you enable **Runner Menu Bar**.
 
+### Files provider
+
+Choose **Settings → Extensions → Files → LLM Provider**. New installs default to **Codex CLI**. Run `codex login` once on the Mac. To use Gemini, choose **Antigravity CLI** and sign in with `agy`. Both CLIs support a separate optional model override. **Local Ollama** uses an installed model and the daemon at `127.0.0.1:11434`. **OpenAI API key** uses your saved password preference or the Raycast environment’s `OPENAI_API_KEY`.
+
+The provider preference retains its original key. Explicit selections carry over. If you previously relied on the default Automatic behavior, select **Automatic (legacy)** to restore startup fallback from Codex to a billed API key. A failed model request stays on the chosen provider. Saved plans can be applied or undone offline.
+
 ### Rename Files
 
-By default, Files uses your signed-in local Codex CLI. Run `codex login` once. Raycast checks your PATH, common macOS install locations and the bundled Codex CLI. The CLI runs in a temporary directory and returns a structured suggestion list.
+Select files from one folder in Finder, or choose a folder in Raycast. Set a file limit, optionally include subfolders, and pick a naming preset or enter instructions. **Save Instruction as Preset** stores a named instruction on this Mac. The preview shows the file count, omitted count, provider, and content scope. Excerpts are opt-in with every provider.
 
-If a signed-in CLI is unavailable, Automatic uses your **OpenAI API Key** preference or `OPENAI_API_KEY` from Raycast’s environment. API usage is billed to that key. You can also explicitly select **Codex CLI**, **OpenAI API key** or **Local Ollama** in **Rename Provider**. The form shows the selected provider before you submit. Failed previews stay on the selected provider.
+Review each suggested name and reason. Use **Edit Filename** and **Skip File** to adjust the selection, then apply the eligible rows. **Saved Plans** reopens a review and lets you undo completed changes while the files still match their recorded identities. Previous Files rename journals remain readable.
 
-Codex and OpenAI receive relative filenames, sizes and your naming instructions. Enable **Include text excerpts** on the form to also send up to 400 bytes per supported text file. The Ollama option retains its existing excerpt behavior and uses the configured local model.
+### Organize Folder
 
-Review the old and new names, then choose **Apply Reviewed Renames** in the action panel. Files applies eligible entries from that saved plan. **Saved Plans** lets you reopen an earlier review and undo completed changes while the files still match the journal. Each preview covers up to 50 files at the top level of the folder.
+Select a folder and choose one or more existing child folders as allowed destinations. Files proposes moves for top-level files, preserving their names. Review the suggested destinations and skip any unwanted moves. The command keeps a move journal for undo and interrupted batches. Destination folders must be on the same volume.
+
+### Summarize Selected Files
+
+Select up to 20 files in Finder or the command’s picker. Review the provider and submit to receive a summary per readable file. **Copy Summary** copies the selected result. The command sends filenames and extracted text, up to 8 KiB per file and 64 KiB total. Unsupported files, extraction failures, and files beyond the text budget are identified individually.
+
+Text and Markdown are read directly. PDFKit reads the first three PDF pages, and Apple Vision performs local OCR on scanned pages and supported images. PDF and image inputs are limited to 24 MiB each. Rename and Organize can use the same extraction with a 400-byte excerpt limit per file. The provider receives only the extracted text and requested metadata.
 
 ## Install Open Atlas
 

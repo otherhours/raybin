@@ -1,5 +1,4 @@
-import { askCodex, askOpenAI, type Provider } from "./provider";
-import { ollamaChat, type ChatMessage } from "./ollama.js";
+import { generate, rowSchema, type Provider } from "../providers";
 import { sanitizeTargetRelative } from "./sanitize.js";
 import type { FileEntry, RenameProposal } from "./types.js";
 
@@ -25,6 +24,7 @@ export type ProposeOptions = {
   fetchFn?: typeof fetch;
   timeoutMs?: number;
   provider?: Provider;
+  signal?: AbortSignal;
 };
 
 export async function proposeRenames(
@@ -37,48 +37,24 @@ export async function proposeRenames(
     path: f.relative,
     name: f.name,
     size: f.size,
-    ...(f.preview ? { preview: f.preview.slice(0, 400) } : {}),
+    ...(f.preview ? { preview: f.preview } : {}),
   }));
 
-  const messages: ChatMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+  const result = await generate(
+    options.provider ?? { kind: "ollama", model },
     {
-      role: "user",
-      content: [
-        `Instruction: ${prompt}`,
-        "",
-        "Files:",
-        JSON.stringify(payload, null, 2),
-      ].join("\n"),
+      name: "rename_plan",
+      schema: rowSchema("renames", ["from", "to", "reason"]),
+      instructions:
+        SYSTEM_PROMPT +
+        " Omit details you cannot infer, including dates and merchants.",
+      input: JSON.stringify({ instruction: prompt, files: payload }),
+      signal: options.signal,
     },
-  ];
-
-  const provider = options.provider;
-  if (provider?.kind === "codex") {
-    return parseProposals(
-      await askCodex(
-        provider.binary,
-        messages.map((message) => message.content).join("\n\n"),
-      ),
-      files,
-    );
-  }
-  if (provider?.kind === "openai") {
-    return parseProposals(
-      await askOpenAI(provider, SYSTEM_PROMPT, messages[1].content, fetchFn),
-      files,
-    );
-  }
-  const result = await ollamaChat({
-    host,
-    model,
-    messages,
-    format: "json",
     fetchFn,
-    timeoutMs,
-  });
-
-  return parseProposals(result.content, files);
+    host,
+  );
+  return parseProposals(result, files);
 }
 
 /** Parse model JSON and drop proposals that do not match listed files. */
@@ -100,7 +76,7 @@ export function parseProposals(
   try {
     parsed = JSON.parse(jsonText);
   } catch {
-    throw new Error(`Model returned non-JSON: ${raw.slice(0, 200)}`);
+    throw new Error("The model returned invalid JSON.");
   }
 
   const list = normalizeRenameList(parsed);

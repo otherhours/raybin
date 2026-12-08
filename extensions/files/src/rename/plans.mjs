@@ -7,6 +7,7 @@ import {
   openSync,
   closeSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -14,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import {
+  basename,
   dirname,
   isAbsolute,
   join,
@@ -23,10 +25,12 @@ import {
   sep,
 } from "node:path";
 import { applyPlan, buildPlan } from "./apply.ts";
-import { ProviderError } from "./provider.ts";
+import { ProviderError } from "../providers/index.ts";
 import { proposeRenames } from "./propose.ts";
-import { listFiles } from "./walk.ts";
-import { isSafeRelativePath } from "./sanitize.ts";
+import { scanFiles } from "./walk.ts";
+import { extract } from "../content.ts";
+import { proposeMoves } from "../organize.ts";
+import { extensionOf, isSafeBasename, isSafeRelativePath } from "./sanitize.ts";
 
 export const defaultSettings = Object.freeze({
   model: "llama3.2",
@@ -40,24 +44,30 @@ export const defaultSettings = Object.freeze({
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
-export function validateSettings(input = {}) {
+export function validateSettings(input = {}, validateLocalModel = true) {
   const settings = { ...defaultSettings, ...input };
-  const url = new URL(settings.host);
+  if (validateLocalModel) {
+    const url = new URL(settings.host);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      !["", "/"].includes(url.pathname)
+    )
+      throw new Error(
+        "Use a local Ollama origin without credentials or URL parameters.",
+      );
+    if (
+      typeof settings.model !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(settings.model)
+    )
+      throw new Error("Choose a valid local Ollama model.");
+    settings.host = url.origin;
+  }
   if (
-    !["http:", "https:"].includes(url.protocol) ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    !["", "/"].includes(url.pathname)
-  )
-    throw new Error(
-      "Use a local Ollama origin without credentials or URL parameters.",
-    );
-  if (
-    typeof settings.model !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(settings.model) ||
     !Number.isInteger(settings.maxFiles) ||
     settings.maxFiles < 1 ||
     settings.maxFiles > 200 ||
@@ -71,11 +81,10 @@ export function validateSettings(input = {}) {
     throw new Error(
       "Check the local model, instruction, and file limit (1–200).",
     );
-  settings.host = url.origin;
   return settings;
 }
 
-function safeFolder(path) {
+export function safeFolder(path) {
   if (
     !isAbsolute(path) ||
     /[\0\r\n]/.test(path) ||
@@ -102,6 +111,8 @@ function fileIdentity(folder, name) {
   if (!info.isFile() || info.isSymbolicLink())
     throw new Error("A reviewed file is no longer a regular file.");
   const parent = realpathSync(dirname(path));
+  if (parent !== dirname(path))
+    throw new Error("A reviewed parent folder has been replaced by a link.");
   const fromRoot = relative(folder, parent);
   if (
     fromRoot === ".." ||
@@ -166,21 +177,61 @@ export async function preview(
   folderInput,
   directory,
   {
-    propose = proposeRenames,
+    propose,
+    kind = "rename",
+    destinations = [],
+    selected,
+    helper,
+    signal,
+    expectedFiles,
     settings = readSettings(directory),
     provider,
-    includeExcerpts = !provider || provider.kind === "ollama",
+    includeExcerpts = !provider,
   } = {},
 ) {
   const folder = safeFolder(folderInput);
-  settings = validateSettings(settings);
-  const files = await listFiles({
+  settings = validateSettings(
+    settings,
+    !provider || provider.kind === "ollama",
+  );
+  const destinationIds = Object.create(null);
+  if (kind === "move") {
+    if (!destinations.length || settings.recursive)
+      throw new Error(
+        "Choose existing destination folders directly under the selected folder.",
+      );
+    for (const name of destinations) {
+      if (
+        !isSafeBasename(name) ||
+        name.startsWith(".") ||
+        /\.(app|bundle|photoslibrary)$/i.test(name)
+      )
+        throw new Error("Invalid destination folder.");
+      const path = join(folder, name);
+      if (!lstatSync(path).isDirectory() || realpathSync(path) !== path)
+        throw new Error("Choose an existing destination folder without links.");
+      destinationIds[name] = folderIdentity(path);
+      if (destinationIds[name].dev !== folderIdentity(folder).dev)
+        throw new Error("Choose a destination on the same volume.");
+    }
+  }
+  const { files, omitted } = await scanFiles({
     folderPath: folder,
     recursive: settings.recursive,
     includeHidden: settings.includeHidden,
     maxFiles: settings.maxFiles,
-    previewBytes: includeExcerpts ? 400 : 0,
+    selected,
+    signal,
+    previewBytes: 0,
   });
+  if (
+    expectedFiles &&
+    JSON.stringify(files.map((f) => f.relative)) !==
+      JSON.stringify(expectedFiles)
+  )
+    throw new Error(
+      "The file list changed. Refresh the selection and preview again.",
+    );
   const originalFolderIdentity = folderIdentity(folder);
   const originalIdentities = Object.fromEntries(
     files.map((file) => [file.relative, fileIdentity(folder, file.relative)]),
@@ -188,21 +239,46 @@ export async function preview(
   console.log(
     `Reviewing ${files.length} file(s). No names are changed by preview.`,
   );
+  if (includeExcerpts) {
+    for (const file of files) {
+      const excerpt = await extract(
+        file.path,
+        400,
+        helper,
+        signal,
+        originalIdentities[file.relative],
+      );
+      file.preview = excerpt.text;
+      file.issue = excerpt.issue;
+    }
+  }
   let proposals;
   try {
-    proposals = await propose({
-      files,
-      prompt: settings.prompt,
-      model: settings.model,
-      host: settings.host,
-      provider,
-    });
+    proposals =
+      kind === "move" && !propose
+        ? await proposeMoves(
+            provider,
+            files,
+            destinations,
+            settings.prompt,
+            signal,
+          )
+        : await (propose ?? proposeRenames)({
+            signal,
+            files,
+            prompt: settings.prompt,
+            model: settings.model,
+            host: settings.host,
+            provider,
+          });
   } catch (error) {
+    signal?.throwIfAborted();
     if (error instanceof ProviderError) throw error;
     throw new Error(
       "The provider could not return a valid rename plan. Check the connection and model, then preview again.",
     );
   }
+  signal?.throwIfAborted();
   if (!Array.isArray(proposals) || proposals.length > settings.maxFiles)
     throw new Error("The model returned an invalid rename plan.");
   const known = new Set(files.map((file) => file.relative));
@@ -210,7 +286,12 @@ export async function preview(
     if (
       !known.has(proposal.from) ||
       !isSafeRelativePath(proposal.to) ||
-      dirname(proposal.from) !== dirname(proposal.to)
+      (kind === "move"
+        ? !Object.hasOwn(destinationIds, dirname(proposal.to)) ||
+          basename(proposal.to) !== proposal.from
+        : dirname(proposal.from) !== dirname(proposal.to) ||
+          extensionOf(proposal.from).toLowerCase() !==
+            extensionOf(proposal.to).toLowerCase())
     )
       throw new Error("The model proposed an unsupported filename change.");
   }
@@ -228,18 +309,25 @@ export async function preview(
     throw new Error(
       "The selected folder changed while the model was preparing proposals. Preview again.",
     );
-  for (const proposal of approved) {
+  for (const proposal of proposals) {
     const original = originalIdentities[proposal.from];
     if (!sameIdentity(original, fileIdentity(folder, proposal.from)))
       throw new Error(
         "A file changed while the model was preparing proposals. No filenames were changed; preview again.",
       );
     identities[proposal.from] = original;
-    positions[proposal.from] = proposal.from;
   }
+  for (const row of approved) positions[row.from] = row.from;
   const now = new Date().toISOString();
   const record = {
-    version: 1,
+    version: 2,
+    kind,
+    destinationIds,
+    omitted,
+    revision: 0,
+    unreadable: files
+      .filter((file) => file.issue)
+      .map((file) => ({ name: file.relative, issue: file.issue })),
     id: randomUUID(),
     folder,
     state: "preview",
@@ -258,10 +346,7 @@ export async function preview(
     positions,
     folderIdentity: originalFolderIdentity,
     provider: provider?.kind ?? "ollama",
-    model:
-      provider?.kind === "codex"
-        ? undefined
-        : (provider?.model ?? settings.model),
+    model: provider ? provider.model : settings.model,
   };
   saveRecord(directory, record);
   saveJSON(join(directory, "latest.json"), { id: record.id });
@@ -270,6 +355,12 @@ export async function preview(
 }
 
 function applyLog(record, directory) {
+  if (
+    typeof record.activeLog !== "string" ||
+    basename(record.activeLog) !== record.activeLog ||
+    !record.activeLog.startsWith(record.id + ".")
+  )
+    throw new Error("Invalid journal name.");
   const path = join(directory, record.activeLog);
   if (!existsSync(path)) return;
   const log = JSON.parse(readFileSync(path, "utf8"));
@@ -285,6 +376,37 @@ function applyLog(record, directory) {
         break;
       }
   }
+  // A process can exit between moving a file and marking the step complete.
+  // Resolve the intent using the original identity and exact directory spelling.
+  if (log.pending) {
+    const { from: target, to: source } = log.pending;
+    checkParents(record, [source, target]);
+    const original = Object.keys(positions).find(
+      (key) => positions[key] === source,
+    );
+    if (!original)
+      throw new Error(
+        "The pending move has no matching source in the journal.",
+      );
+    function containsReviewedFile(name) {
+      const path = join(record.folder, name);
+      return (
+        readdirSync(dirname(path)).includes(basename(path)) &&
+        lstatSync(path).isFile() &&
+        sameIdentity(
+          record.identities[original],
+          fileIdentity(record.folder, name),
+        )
+      );
+    }
+    if (!containsReviewedFile(source)) {
+      if (!containsReviewedFile(target))
+        throw new Error(
+          "A file involved in an interrupted move changed. Restore it before reopening this plan.",
+        );
+      positions[original] = target;
+    }
+  }
   record.positions = positions;
 }
 
@@ -296,7 +418,7 @@ export function loadRecord(directory, id) {
   const record = JSON.parse(readFileSync(path, "utf8"));
   if (
     record.id !== id ||
-    record.version !== 1 ||
+    ![1, 2].includes(record.version) ||
     !Array.isArray(record.approved) ||
     !record.identities ||
     !record.positions
@@ -307,16 +429,28 @@ export function loadRecord(directory, id) {
     record.applied = Object.entries(record.positions).filter(
       ([original, current]) => original !== current,
     ).length;
+    record.recovered = true;
     record.state = record.applied ? "partial" : "preview";
     record.canApply = false;
     record.canUndo = record.applied > 0;
     record.message =
-      "Rename Files recovered an interrupted rename journal. Review and undo the completed changes before creating a new plan.";
+      "Files recovered an interrupted operation. Review and undo the completed changes before creating a new plan.";
     saveRecord(directory, record);
   }
   return record;
 }
 
+function checkParents(record, paths) {
+  for (const name of paths) {
+    if (!isSafeRelativePath(name)) throw new Error("Invalid saved path.");
+    const parent = dirname(join(record.folder, name));
+    if (realpathSync(parent) !== parent)
+      throw new Error("A reviewed folder changed or became a symlink.");
+    const expected = record.destinationIds?.[dirname(name)];
+    if (expected && !sameIdentity(expected, folderIdentity(parent)))
+      throw new Error("A destination folder changed. Create a new preview.");
+  }
+}
 function assertUnchanged(record) {
   const folder = safeFolder(record.folder);
   if (
@@ -335,7 +469,57 @@ function assertUnchanged(record) {
   }
 }
 
-export function executeSaved(operation, id, directory) {
+export function reviseRow(directory, id, revision, from, edit) {
+  const record = loadRecord(directory, id);
+  if (
+    record.version !== 2 ||
+    record.state !== "preview" ||
+    record.activeLog ||
+    record.revision !== revision
+  )
+    throw new Error("Reopen the latest preview before editing.");
+  const row = record.items.find((item) => item.from === from);
+  if (!row) throw new Error("This source is missing from the plan.");
+  if (edit.name !== undefined) {
+    if (
+      record.kind !== "rename" ||
+      !isSafeBasename(edit.name) ||
+      /[\x00-\x1f]/.test(edit.name) ||
+      extensionOf(edit.name).toLowerCase() !== extensionOf(from).toLowerCase()
+    )
+      throw new Error("Enter a filename with the original extension.");
+    row.to = join(dirname(from), edit.name);
+  }
+  if (typeof edit.included === "boolean") row.excluded = !edit.included;
+  const enabled = record.items.filter((item) => !item.excluded);
+  const plan = buildPlan(record.folder, enabled, true);
+  const changes = new Map(
+    plan.items.map((item) => [item.fromName, safeItem(item)]),
+  );
+  record.items = record.items.map(
+    (item) =>
+      changes.get(item.from) || {
+        ...item,
+        status: "skip",
+        message: "Excluded from this plan",
+      },
+  );
+  record.approved = record.items
+    .filter((item) => item.status === "ok")
+    .map(({ from, to, reason }) => ({ from, to, reason }));
+  record.positions = Object.fromEntries(
+    record.approved.map(({ from }) => [from, from]),
+  );
+  assertUnchanged(record);
+  record.eligible = record.approved.length;
+  record.canApply = record.eligible > 0;
+  record.revision++;
+  record.updatedAt = new Date().toISOString();
+  saveRecord(directory, record);
+  return record;
+}
+
+export function executeSaved(operation, id, directory, revision) {
   const record = loadRecord(directory, id);
   if (
     operation === "apply"
@@ -343,6 +527,8 @@ export function executeSaved(operation, id, directory) {
       : !record.canUndo
   )
     throw new Error("This saved plan is not available for that operation.");
+  if (revision !== undefined && revision !== record.revision)
+    throw new Error("This plan was edited. Reopen it before applying.");
   assertUnchanged(record);
   const proposals =
     operation === "apply"
@@ -350,6 +536,10 @@ export function executeSaved(operation, id, directory) {
       : Object.entries(record.positions)
           .filter(([original, current]) => original !== current)
           .map(([original, current]) => ({ from: current, to: original }));
+  checkParents(
+    record,
+    proposals.flatMap((row) => [row.from, row.to]),
+  );
   const plan = buildPlan(record.folder, proposals, false);
   if (plan.items.some((item) => item.status !== "ok"))
     throw new Error(
@@ -367,9 +557,24 @@ export function executeSaved(operation, id, directory) {
   record.canUndo = false;
   record.updatedAt = new Date().toISOString();
   saveRecord(directory, record);
+  const currentPositions = { ...record.positions };
   let failure;
   try {
-    applyPlan(plan, join(directory, record.activeLog));
+    applyPlan(plan, join(directory, record.activeLog), (item) => {
+      checkParents(record, [item.fromName, item.toName]);
+      const original = Object.keys(currentPositions).find(
+        (key) => currentPositions[key] === item.fromName,
+      );
+      if (
+        original === undefined ||
+        !sameIdentity(
+          record.identities[original],
+          fileIdentity(record.folder, item.fromName),
+        )
+      )
+        throw new Error("A reviewed source changed.");
+      currentPositions[original] = item.toName;
+    });
   } catch {
     failure = true;
   }
@@ -415,7 +620,7 @@ export function withLock(directory, fn) {
     }
     if (active)
       throw new Error(
-        "A rename operation is already running. Wait for it to finish.",
+        "A Files operation is already running. Wait for it to finish.",
       );
     rmSync(lock);
   }
