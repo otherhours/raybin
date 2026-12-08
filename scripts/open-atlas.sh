@@ -8,7 +8,6 @@
 
 set -eu
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-# The profile check uses the same destination resolution as the launcher.
 check=false
 if [ "${1:-}" = "--check" ]; then check=true; fi
 config="${XDG_CONFIG_HOME:-$HOME/.config}/otherhours/atlas-url"

@@ -64,22 +64,6 @@ In Raycast choose **Settings → Script Commands → Add Script Directory** and 
 
 From the repo root, run `node --test tests/atlas.test.mjs` for the standalone script. In each extension directory, run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build`. Run `npm run bundle` to produce `raytchet-files.rayext` or `raytchet-system.rayext` in that directory. GitLab CI verifies each package independently and retains its bundle.
 
-## Check your Raycast setup
-
-Configure your launcher in Raycast Settings. Run **Export Settings & Data** with **Settings, Aliases & Hotkeys** on that Mac. From the repo root, review and save its enabled apps, commands, supported settings and shortcuts.
-
-```sh
-./raytchet capture ~/Downloads/reference.rayconfig
-```
-
-Copy the resulting `~/.config/raytchet/profile.json` to the second Mac. Make a fresh export there and check it against the approved profile.
-
-```sh
-./raytchet check ~/Downloads/current.rayconfig
-```
-
-The report lists launcher and shortcut differences and checks dependencies for enabled Raytchet commands. Both commands use Node 22.22.2+ and Raycast for Mac 2.15.x. For check exit codes, managed items and optional settings imports, see the [profile guide](tools/raycast-profile/README.md).
-
 ## Compare two Macs without Cloud Sync
 
 From the repository root on your reference Mac, create a baseline with Node. This script uses built-in Node modules and the macOS `plutil` command.
