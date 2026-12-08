@@ -1,0 +1,270 @@
+{
+  "ai": {
+    "title": "AI"
+  },
+  "apple-shortcuts": {
+    "title": "Apple Shortcuts"
+  },
+  "applications": {
+    "title": "Applications",
+    "commands": {
+      "uninstall": "Uninstall Applications",
+      "manageAutoQuits": "Manage Auto Quits",
+      "aiExtension": "Ask Applications"
+    }
+  },
+  "browser": {
+    "title": "Browser",
+    "commands": {
+      "installBrowserExtension": "Install Browser Extension",
+      "aiExtension": "Ask Browser"
+    }
+  },
+  "calculator": {
+    "title": "Calculator",
+    "commands": {
+      "history": "Calculator History",
+      "aiExtension": "Ask Calculator"
+    }
+  },
+  "calendar": {
+    "title": "Calendar"
+  },
+  "clipboard-history": {
+    "title": "Clipboard History",
+    "commands": {
+      "history": "Clipboard History",
+      "pasteSequential": "Paste Sequentially",
+      "resetPasteSequence": "Reset Paste Sequence",
+      "aiExtension": "Ask Clipboard"
+    }
+  },
+  "contacts": {
+    "title": "Contacts"
+  },
+  "developer": {
+    "title": "Developer",
+    "commands": {
+      "importExtension": "Import Extension",
+      "createExtension": "Create Extension",
+      "manageExtensions": "Manage Extensions",
+      "extensionDiagnostics": "Extension Diagnostics",
+      "aiExtension": "Ask Developer"
+    }
+  },
+  "dictation": {
+    "title": "Dictation"
+  },
+  "dictionary": {
+    "title": "Dictionary",
+    "commands": {
+      "defineWord": "Define Word"
+    }
+  },
+  "emoji-picker": {
+    "title": "Emoji & Symbols",
+    "commands": {
+      "searchEmoji": "Search Emoji & Symbols"
+    }
+  },
+  "file-search": {
+    "title": "File Search"
+  },
+  "raycast-focus": {
+    "title": "Raycast Focus",
+    "commands": {
+      "start": "Start Focus Session",
+      "toggle": "Toggle Focus Session",
+      "searchCategories": "Search Focus Categories",
+      "createCategory": "Create Focus Category",
+      "importCategories": "Import Focus Categories",
+      "aiExtension": "Ask Raycast Focus"
+    }
+  },
+  "mcp": {
+    "title": "MCP"
+  },
+  "navigation": {
+    "title": "Navigation",
+    "commands": {
+      "switchWindows": "Switch Windows",
+      "searchMenuItems": "Search Menu Bar Items"
+    }
+  },
+  "notes": {
+    "title": "Raycast Notes"
+  },
+  "organizations": {
+    "title": "Raycast for Teams"
+  },
+  "preferences": {
+    "title": "System Settings"
+  },
+  "quicklinks": {
+    "title": "Quicklinks"
+  },
+  "raycast-account": {
+    "title": "Account",
+    "commands": {
+      "logout": "Log Out"
+    }
+  },
+  "raycast-core": {
+    "title": "Raycast",
+    "commands": {
+      "checkForUpdates": "Check for Updates",
+      "checkForExtensionUpdates": "Check for Extension Updates",
+      "manageWidgets": "Manage Widgets",
+      "toggleTaskbar": "Toggle Taskbar Window",
+      "toggleWidgets": "toggleWidgets",
+      "quitApp": "Quit Raycast",
+      "openSettings": "Settings",
+      "showOnboarding": "Show Onboarding",
+      "proWalkthrough": "Open Pro Walkthrough",
+      "resetPosition": "Reset Raycast Window Position",
+      "confetti": "Confetti",
+      "toggleBounceAnimation": "Toggle Bounce Animation",
+      "inspectWebView": "Inspect WebView",
+      "fixLoginItems": "Fix Login Items",
+      "toggleDiagnosticMode": "Toggle Diagnostic Mode",
+      "showThemeStudio": "Show Theme Studio",
+      "switchTheme": "Switch Theme",
+      "openManual": "Open Manual",
+      "askManual": "Ask Manual",
+      "sendFeedback": "Send Feedback",
+      "askFeedback": "Ask Feedback",
+      "changelog": "Changelog",
+      "askChangelog": "Ask Changelog",
+      "openSearchStore": "Store",
+      "askStore": "Ask Store",
+      "shareRaycast": "Share Raycast",
+      "copyRaycastVersion": "Copy Raycast Version",
+      "copyLogFiles": "Copy Raycast Logs",
+      "revealLogFiles": "Reveal Raycast Logs",
+      "windowCapture": "Capture Window",
+      "openCamera": "Open Camera",
+      "exportSettingsAndData": "Export Settings & Data",
+      "importSettingsAndData": "Import Settings & Data",
+      "restoreAutomaticBackup": "Restore Automatic Backup",
+      "migrateClassicSettingsData": "Migrate from Raycast v1",
+      "becomeAnAffiliate": "Become an Affiliate",
+      "openAffiliateDashboard": "Open Affiliate Dashboard"
+    }
+  },
+  "raycast-settings": {
+    "title": "Raycast Settings",
+    "commands": {
+      "aiExtension": "Ask Raycast Settings",
+      "openAccountSettings": "Account",
+      "openGeneralSettings": "General",
+      "openLauncherSettings": "Launcher",
+      "openShortcutsSettings": "Shortcuts",
+      "openKeyboardSettings": "Keyboard",
+      "openCloudSyncSettings": "Cloud Sync",
+      "openAdvancedSettings": "Advanced",
+      "openOrganizationsSettings": "Organizations",
+      "openAboutSettings": "About"
+    }
+  },
+  "screen-awareness": {
+    "title": "Screen Awareness",
+    "commands": {
+      "sendSelectedText": "Send Selected Text to AI",
+      "sendScreen": "Send Screen to AI",
+      "sendScreenArea": "Send Screen Area to AI",
+      "sendWindow": "Send Window to AI",
+      "sendElement": "Send Element to AI",
+      "sendFocusedWindow": "Send Focused Window to AI",
+      "toggleScreenHistory": "Toggle Screen History",
+      "pauseScreenHistory": "Pause Screen History",
+      "summarizeScreenHistory": "Summarize Screen History Now",
+      "aiExtension": "Ask Screen Awareness"
+    }
+  },
+  "screenshots": {
+    "title": "Screenshots",
+    "commands": {
+      "searchScreenshots": "Search Screenshots",
+      "pasteLatestScreenshot": "Paste Latest Screenshot"
+    }
+  },
+  "script-commands": {
+    "title": "Script Commands",
+    "commands": {
+      "searchScriptCommands": "Search Script Commands",
+      "createScriptCommand": "Create Script Command",
+      "reloadScriptCommands": "Reload Script Commands"
+    }
+  },
+  "snippets": {
+    "title": "Snippets",
+    "commands": {
+      "createSnippet": "Create Snippet",
+      "searchSnippets": "Search Snippets",
+      "autoSnippet": "Auto Snippet",
+      "importSnippets": "Import Snippets",
+      "exportSnippets": "Export Snippets",
+      "aiExtension": "Ask Snippets"
+    }
+  },
+  "system": {
+    "title": "System Actions",
+    "commands": {
+      "dismissNotifications": "Dismiss Notifications",
+      "ejectAllDisks": "Eject All Disks",
+      "openTrash": "openTrash",
+      "emptyTrash": "emptyTrash",
+      "hideAllAppsExceptFrontmost": "Hide All Apps Except Frontmost",
+      "lockScreen": "Lock Screen",
+      "logOut": "Log Out",
+      "quitAllApplications": "Quit All Apps",
+      "quitAllApplicationsExceptFrontmost": "Quit All Apps Except Frontmost",
+      "restartFrontmostApplication": "Restart Frontmost App",
+      "restart": "Restart",
+      "setVolume": "Set Volume",
+      "setVolume0": "Set Volume to 0%",
+      "setVolume25": "Set Volume to 25%",
+      "setVolume50": "Set Volume to 50%",
+      "setVolume75": "Set Volume to 75%",
+      "setVolume100": "Set Volume to 100%",
+      "playPause": "Play / Pause",
+      "nextTrack": "Next Track",
+      "previousTrack": "Previous Track",
+      "seekForward": "Seek Forward 10 Seconds",
+      "seekBackward": "Seek Backward 10 Seconds",
+      "showDesktop": "Show Desktop",
+      "showScreenSaver": "Show Screen Saver",
+      "shutDown": "Shut Down",
+      "sleep": "Sleep",
+      "sleepDisplays": "Sleep Displays",
+      "toggleBluetooth": "Toggle Bluetooth",
+      "toggleHiddenFiles": "Toggle Hidden Files",
+      "toggleMute": "Toggle Mute",
+      "toggleStageManager": "Toggle Stage Manager",
+      "toggleSystemAppearance": "toggleSystemAppearance",
+      "turnVolumeDown": "Turn Volume Down",
+      "turnVolumeUp": "Turn Volume Up",
+      "unhideAllHiddenApps": "Unhide All Hidden Apps"
+    }
+  },
+  "translator": {
+    "title": "Translator"
+  },
+  "typing-practice": {
+    "title": "Typing Practice",
+    "commands": {
+      "startTypingPractice": "Start Typing Practice"
+    }
+  },
+  "urls": {
+    "title": "URL",
+    "commands": {}
+  },
+  "web-searches": {
+    "title": "Web Searches",
+    "commands": {}
+  },
+  "window-management": {
+    "title": "Window Management"
+  }
+}
