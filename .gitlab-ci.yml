@@ -19,7 +19,7 @@ default:
 verify-scripts:
   script:
     - sh -n scripts/open-atlas.sh
-    - node --test tests/atlas.test.mjs
+    - node --test tests/*.test.mjs
 
 verify-extension:
   parallel:
