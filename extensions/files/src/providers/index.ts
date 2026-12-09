@@ -53,7 +53,7 @@ async function askCLI(
   provider: Extract<Provider, { binary: string }>,
   task: Task,
 ) {
-  const dir = await mkdtemp(join(tmpdir(), "raytchet-files-rename-"));
+  const dir = await mkdtemp(join(tmpdir(), "raybin-files-rename-"));
   try {
     const schemaPath = join(dir, "schema.json"),
       resultPath = join(dir, "result.json");

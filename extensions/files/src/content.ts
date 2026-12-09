@@ -55,7 +55,7 @@ export async function extract(
     }
     let text: string;
     if (native) {
-      temp = await mkdtemp(join(tmpdir(), "raytchet-document-"));
+      temp = await mkdtemp(join(tmpdir(), "raybin-document-"));
       const input = join(temp, "input" + ext);
       await writeFile(input, buffer, { mode: 0o600 });
       const result = await run(

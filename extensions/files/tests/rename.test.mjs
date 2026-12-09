@@ -21,7 +21,7 @@ import {
 import { listFiles } from "../src/rename/walk.ts";
 
 function fixture(t, files) {
-  const root = mkdtempSync(join(tmpdir(), "raytchet-files-rename-test-"));
+  const root = mkdtempSync(join(tmpdir(), "raybin-files-rename-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const folder = join(root, "files");
   const state = join(root, "config", "rename");

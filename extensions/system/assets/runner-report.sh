@@ -2,7 +2,7 @@
 # Read the host's current package lists without refreshing them.
 set -eu
 export LC_ALL=C
-printf 'raytchet-system-runner-v1\n'
+printf 'raybin-system-runner-v1\n'
 hostname
 state=$(systemctl is-active gitlab-runner 2>/dev/null || true)
 printf '%s\n' "${state:-unknown}"
