@@ -34,7 +34,7 @@ verify-extension:
     - npm run bundle
   artifacts:
     paths:
-      - extensions/$EXTENSION/raytchet-$EXTENSION.rayext
+      - extensions/$EXTENSION/raybin-$EXTENSION.rayext
 
 gitlab-advanced-sast:
   allow_failure: false

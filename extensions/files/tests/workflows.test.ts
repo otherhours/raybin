@@ -24,7 +24,7 @@ import { generate, resolveProvider, rowSchema } from "../src/providers";
 import { summarize } from "../src/summaries";
 
 function fixture(t: TestContext) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "raytchet-files-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "raybin-files-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const folder = join(root, "inbox"),
     state = join(root, "plans");

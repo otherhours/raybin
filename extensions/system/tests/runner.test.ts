@@ -4,7 +4,7 @@ import { parseReport, sshArguments } from "../src/runner";
 
 test("reads a complete report and preserves an unavailable package count", () => {
   const report = parseReport(
-    "raytchet-system-runner-v1\nhost\nactive\n18.0\n8G free\nunavailable\n",
+    "raybin-system-runner-v1\nhost\nactive\n18.0\n8G free\nunavailable\n",
   );
   assert.equal(report.pending, "unavailable");
   assert.equal(report.state, "active");

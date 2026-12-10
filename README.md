@@ -1,6 +1,6 @@
-# Raytchet
+# Raybin
 
-Raytchet is the Otherhours repository for Raycast tools on macOS. Commands are grouped by what you want to do.
+Raybin is the Otherhours repository for Raycast tools on macOS. Commands are grouped by what you want to do.
 
 | Area | Commands | Package |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ In Raycast choose **Settings → Script Commands → Add Script Directory** and 
 
 ## Verify and package
 
-From the repo root, run `node --test tests/atlas.test.mjs` for the standalone script. In each extension directory, run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build`. Run `npm run bundle` to produce `raytchet-files.rayext` or `raytchet-system.rayext` in that directory. GitLab CI verifies each package independently and retains its bundle.
+From the repo root, run `node --test tests/atlas.test.mjs` for the standalone script. In each extension directory, run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build`. Run `npm run bundle` to produce `raybin-files.rayext` or `raybin-system.rayext` in that directory. GitLab CI verifies each package independently and retains its bundle.
 
 ## Compare two Macs without Cloud Sync
 

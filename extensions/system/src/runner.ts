@@ -24,7 +24,7 @@ export function parseReport(output: string) {
     .trimEnd()
     .split(/\r?\n/);
   if (
-    marker !== "raytchet-system-runner-v1" ||
+    marker !== "raybin-system-runner-v1" ||
     !hostname ||
     !state ||
     !version ||
