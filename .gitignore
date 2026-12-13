@@ -3,3 +3,4 @@ dist/
 *.rayext
 .DS_Store
 raycast-env.d.ts
+*.rayconfig
