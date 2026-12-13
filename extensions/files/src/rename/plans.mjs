@@ -29,7 +29,15 @@ import { ProviderError } from "../providers/index.ts";
 import { proposeRenames } from "./propose.ts";
 import { scanFiles } from "./walk.ts";
 import { extract } from "../content.ts";
-import { proposeMoves } from "../organize.ts";
+import { proposeLayout, proposeMoves } from "../organize.ts";
+import { isLayoutFolder } from "../layout-paths.ts";
+import {
+  checkLayoutParents,
+  createFolders,
+  inspectLayout,
+  plannedFolders,
+  removeEmptyFolders,
+} from "../layout.ts";
 import { extensionOf, isSafeBasename, isSafeRelativePath } from "./sanitize.ts";
 
 export const defaultSettings = Object.freeze({
@@ -43,6 +51,7 @@ export const defaultSettings = Object.freeze({
 });
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const maxRecordBytes = 2 * 1024 * 1024;
 
 export function validateSettings(input = {}, validateLocalModel = true) {
   const settings = { ...defaultSettings, ...input };
@@ -155,6 +164,16 @@ function recordPath(directory, id) {
   return join(directory, `${id}.json`);
 }
 function saveRecord(directory, record) {
+  // Reserve space for both position maps and the identities recorded on apply.
+  if (
+    record.layout &&
+    record.state === "preview" &&
+    !record.activeLog &&
+    Buffer.byteLength(JSON.stringify(record, null, 2)) > maxRecordBytes / 2
+  )
+    throw new Error(
+      "Layout too large to undo safely. Lower the file limit or ask for fewer folders.",
+    );
   saveJSON(recordPath(directory, record.id), record);
 }
 function safeItem(item) {
@@ -179,14 +198,16 @@ export async function preview(
   {
     propose,
     kind = "rename",
+    suggestLayout = false,
     destinations = [],
     selected,
     helper,
     signal,
     expectedFiles,
+    expectedFolders,
     settings = readSettings(directory),
     provider,
-    includeExcerpts = !provider,
+    includeExcerpts = !provider && kind === "rename",
   } = {},
 ) {
   const folder = safeFolder(folderInput);
@@ -195,7 +216,9 @@ export async function preview(
     !provider || provider.kind === "ollama",
   );
   const destinationIds = Object.create(null);
-  if (kind === "move") {
+  if (suggestLayout && (kind !== "move" || destinations.length || selected))
+    throw new Error("Choose a folder to suggest a layout.");
+  if (kind === "move" && !suggestLayout) {
     if (!destinations.length || settings.recursive)
       throw new Error(
         "Choose existing destination folders directly under the selected folder.",
@@ -215,8 +238,9 @@ export async function preview(
         throw new Error("Choose a destination on the same volume.");
     }
   }
-  const { files, omitted } = await scanFiles({
+  const { files, folders, omitted } = await scanFiles({
     folderPath: folder,
+    layout: suggestLayout,
     recursive: settings.recursive,
     includeHidden: settings.includeHidden,
     maxFiles: settings.maxFiles,
@@ -225,14 +249,24 @@ export async function preview(
     previewBytes: 0,
   });
   if (
-    expectedFiles &&
-    JSON.stringify(files.map((f) => f.relative)) !==
-      JSON.stringify(expectedFiles)
+    (expectedFiles &&
+      JSON.stringify(files.map((f) => f.relative)) !==
+        JSON.stringify(expectedFiles)) ||
+    (expectedFolders &&
+      JSON.stringify(folders) !== JSON.stringify(expectedFolders))
   )
     throw new Error(
       "The file list changed. Refresh the selection and preview again.",
     );
   const originalFolderIdentity = folderIdentity(folder);
+  const inventory = suggestLayout
+    ? {
+        parents: Object.fromEntries(
+          folders.map((name) => [name, folderIdentity(join(folder, name))]),
+        ),
+        create: [],
+      }
+    : undefined;
   const originalIdentities = Object.fromEntries(
     files.map((file) => [file.relative, fileIdentity(folder, file.relative)]),
   );
@@ -254,47 +288,66 @@ export async function preview(
   }
   let proposals;
   try {
-    proposals =
-      kind === "move" && !propose
-        ? await proposeMoves(
-            provider,
-            files,
-            destinations,
-            settings.prompt,
-            signal,
-          )
-        : await (propose ?? proposeRenames)({
-            signal,
-            files,
-            prompt: settings.prompt,
-            model: settings.model,
-            host: settings.host,
-            provider,
-          });
+    if (kind === "move" && !propose) {
+      const planner = suggestLayout ? proposeLayout : proposeMoves;
+      proposals = await planner(
+        provider,
+        files,
+        suggestLayout ? folders : destinations,
+        settings.prompt,
+        signal,
+      );
+    } else {
+      proposals = await (propose ?? proposeRenames)({
+        signal,
+        files,
+        folders,
+        prompt: settings.prompt,
+        model: settings.model,
+        host: settings.host,
+        provider,
+      });
+    }
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof ProviderError) throw error;
     throw new Error(
-      "The provider could not return a valid rename plan. Check the connection and model, then preview again.",
+      "The provider could not return a valid plan. Check the connection and model, then preview again.",
     );
   }
   signal?.throwIfAborted();
   if (!Array.isArray(proposals) || proposals.length > settings.maxFiles)
-    throw new Error("The model returned an invalid rename plan.");
+    throw new Error("The model returned an invalid plan.");
   const known = new Set(files.map((file) => file.relative));
   for (const proposal of proposals) {
     if (
       !known.has(proposal.from) ||
       !isSafeRelativePath(proposal.to) ||
       (kind === "move"
-        ? !Object.hasOwn(destinationIds, dirname(proposal.to)) ||
-          basename(proposal.to) !== proposal.from
+        ? (!suggestLayout &&
+            !Object.hasOwn(destinationIds, dirname(proposal.to))) ||
+          basename(proposal.to) !== basename(proposal.from)
         : dirname(proposal.from) !== dirname(proposal.to) ||
           extensionOf(proposal.from).toLowerCase() !==
             extensionOf(proposal.to).toLowerCase())
     )
       throw new Error("The model proposed an unsupported filename change.");
   }
+  const layout = suggestLayout
+    ? inspectLayout(folder, proposals, inventory)
+    : undefined;
+  if (
+    layout &&
+    Object.entries(layout.parents).some(
+      ([name, id]) =>
+        id &&
+        (settings.recursive || dirname(name) === ".") &&
+        !Object.hasOwn(inventory.parents, name),
+    )
+  )
+    throw new Error(
+      "A folder appeared during analysis. Refresh the file list.",
+    );
   const plan = buildPlan(folder, proposals, true);
   const approved = plan.items
     .filter((item) => item.status === "ok")
@@ -318,11 +371,13 @@ export async function preview(
     identities[proposal.from] = original;
   }
   for (const row of approved) positions[row.from] = row.from;
+  if (layout) layout.create = plannedFolders(layout, approved);
   const now = new Date().toISOString();
   const record = {
     version: 2,
     kind,
     destinationIds,
+    layout,
     omitted,
     revision: 0,
     unreadable: files
@@ -340,7 +395,7 @@ export async function preview(
     canUndo: false,
     message: approved.length
       ? "Review these saved proposals before applying. Apply uses this exact plan without another model request."
-      : "No eligible filename changes were proposed.",
+      : "No eligible changes were proposed.",
     approved,
     identities,
     positions,
@@ -413,7 +468,7 @@ function applyLog(record, directory) {
 export function loadRecord(directory, id) {
   const path = recordPath(directory, id);
   const info = lstatSync(path);
-  if (!info.isFile() || info.isSymbolicLink() || info.size > 2 * 1024 * 1024)
+  if (!info.isFile() || info.isSymbolicLink() || info.size > maxRecordBytes)
     throw new Error("The saved rename plan is unavailable or too large.");
   const record = JSON.parse(readFileSync(path, "utf8"));
   if (
@@ -433,6 +488,8 @@ export function loadRecord(directory, id) {
     record.state = record.applied ? "partial" : "preview";
     record.canApply = false;
     record.canUndo = record.applied > 0;
+    if (!record.applied && record.layout)
+      removeEmptyFolders(record.folder, record.folderIdentity, record.layout);
     record.message =
       "Files recovered an interrupted operation. Review and undo the completed changes before creating a new plan.";
     saveRecord(directory, record);
@@ -443,6 +500,15 @@ export function loadRecord(directory, id) {
 function checkParents(record, paths) {
   for (const name of paths) {
     if (!isSafeRelativePath(name)) throw new Error("Invalid saved path.");
+    if (record.layout) {
+      checkLayoutParents(
+        record.folder,
+        record.folderIdentity,
+        record.layout,
+        name,
+      );
+      continue;
+    }
     const parent = dirname(join(record.folder, name));
     if (realpathSync(parent) !== parent)
       throw new Error("A reviewed folder changed or became a symlink.");
@@ -451,7 +517,7 @@ function checkParents(record, paths) {
       throw new Error("A destination folder changed. Create a new preview.");
   }
 }
-function assertUnchanged(record) {
+function assertUnchanged(record, undo = false) {
   const folder = safeFolder(record.folder);
   if (
     folder !== record.folder ||
@@ -459,6 +525,7 @@ function assertUnchanged(record) {
   )
     throw new Error("The reviewed folder changed. Create a new preview.");
   for (const [original, current] of Object.entries(record.positions)) {
+    if (undo && original === current) continue;
     if (
       !record.identities[original] ||
       !sameIdentity(record.identities[original], fileIdentity(folder, current))
@@ -490,8 +557,25 @@ export function reviseRow(directory, id, revision, from, edit) {
       throw new Error("Enter a filename with the original extension.");
     row.to = join(dirname(from), edit.name);
   }
+  if (edit.destination !== undefined) {
+    if (
+      record.kind !== "move" ||
+      !record.layout ||
+      !isLayoutFolder(edit.destination)
+    )
+      throw new Error(
+        "Enter a visible folder path inside the selected folder, up to six levels deep.",
+      );
+    row.to = join(edit.destination, basename(from));
+    row.reason = "Destination edited manually";
+  }
   if (typeof edit.included === "boolean") row.excluded = !edit.included;
   const enabled = record.items.filter((item) => !item.excluded);
+  if (record.layout) {
+    const checked = inspectLayout(record.folder, enabled, record.layout);
+    // Keep folder identities for skipped rows in case they are included again.
+    record.layout.parents = { ...record.layout.parents, ...checked.parents };
+  }
   const plan = buildPlan(record.folder, enabled, true);
   const changes = new Map(
     plan.items.map((item) => [item.fromName, safeItem(item)]),
@@ -510,6 +594,8 @@ export function reviseRow(directory, id, revision, from, edit) {
   record.positions = Object.fromEntries(
     record.approved.map(({ from }) => [from, from]),
   );
+  if (record.layout)
+    record.layout.create = plannedFolders(record.layout, record.approved);
   assertUnchanged(record);
   record.eligible = record.approved.length;
   record.canApply = record.eligible > 0;
@@ -529,17 +615,32 @@ export function executeSaved(operation, id, directory, revision) {
     throw new Error("This saved plan is not available for that operation.");
   if (revision !== undefined && revision !== record.revision)
     throw new Error("This plan was edited. Reopen it before applying.");
-  assertUnchanged(record);
+  assertUnchanged(record, operation === "undo");
   const proposals =
     operation === "apply"
       ? record.approved
       : Object.entries(record.positions)
           .filter(([original, current]) => original !== current)
           .map(([original, current]) => ({ from: current, to: original }));
-  checkParents(
-    record,
-    proposals.flatMap((row) => [row.from, row.to]),
-  );
+  const creating = record.layout && operation === "apply";
+  if (creating) {
+    const checked = inspectLayout(record.folder, proposals, record.layout);
+    if (
+      Object.keys(checked.parents).some(
+        (name) => !Object.hasOwn(record.layout.parents, name),
+      ) ||
+      JSON.stringify(plannedFolders(checked, proposals)) !==
+        JSON.stringify(record.layout.create)
+    )
+      throw new Error(
+        "The reviewed directories changed. Create a new preview.",
+      );
+  } else {
+    checkParents(
+      record,
+      proposals.flatMap((row) => [row.from, row.to]),
+    );
+  }
   const plan = buildPlan(record.folder, proposals, false);
   if (plan.items.some((item) => item.status !== "ok"))
     throw new Error(
@@ -560,6 +661,10 @@ export function executeSaved(operation, id, directory, revision) {
   const currentPositions = { ...record.positions };
   let failure;
   try {
+    if (creating)
+      createFolders(record.folder, record.folderIdentity, record.layout, () =>
+        saveRecord(directory, record),
+      );
     applyPlan(plan, join(directory, record.activeLog), (item) => {
       checkParents(record, [item.fromName, item.toName]);
       const original = Object.keys(currentPositions).find(
@@ -588,17 +693,21 @@ export function executeSaved(operation, id, directory, revision) {
       ? "applied"
       : "undone";
   record.canUndo = record.applied > 0;
+  if (!record.applied && record.layout)
+    removeEmptyFolders(record.folder, record.folderIdentity, record.layout);
   record.updatedAt = new Date().toISOString();
   record.message = failure
-    ? "Some filenames changed before the operation failed. Undo can restore unchanged files from the recorded journal."
+    ? "The operation stopped. Review the saved plan before continuing."
     : operation === "apply"
-      ? `Applied ${record.applied} reviewed filename change(s). Undo remains available while those files are unchanged.`
-      : "Restored the original filenames from this plan.";
+      ? `Applied ${record.applied} reviewed change(s). Undo remains available while those files are unchanged.`
+      : "Restored the original paths from this plan.";
   saveRecord(directory, record);
   console.log(record.message);
   if (failure)
     throw new Error(
-      "The rename operation stopped after a partial result. Review the saved plan and use Undo.",
+      record.canUndo
+        ? "The operation stopped after a partial result. Review the saved plan and use Undo."
+        : "The operation stopped. No files moved. Check folder permissions and preview again.",
     );
   return record;
 }

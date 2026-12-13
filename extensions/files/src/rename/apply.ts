@@ -32,7 +32,13 @@ export function buildPlan(
 
   let items: RenamePlanItem[] = [];
 
-  for (;;) {
+  // A stable plan needs at most one pass per dependency plus a final check.
+  // Conflicting aliases on case-sensitive volumes can otherwise oscillate.
+  for (let pass = 0; ; pass++) {
+    if (pass > proposals.length)
+      throw new Error(
+        "Conflicting paths could not be resolved. Preview fewer files.",
+      );
     items = [];
     const claimedTargets = new Set<string>();
     const claimedSources = new Set<string>();

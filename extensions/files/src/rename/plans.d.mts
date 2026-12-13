@@ -1,8 +1,10 @@
 import type { Provider } from "../providers";
+import type { Layout } from "../layout";
 export interface SavedPlan {
   id: string;
   version: number;
   kind?: "rename" | "move";
+  layout?: Layout;
   revision?: number;
   recovered?: boolean;
   omitted?: number;
@@ -43,9 +45,11 @@ export function preview(
     provider?: Provider;
     includeExcerpts?: boolean;
     kind?: "rename" | "move";
+    suggestLayout?: boolean;
     destinations?: string[];
     selected?: string[];
     expectedFiles?: string[];
+    expectedFolders?: string[];
     helper?: string;
     signal?: AbortSignal;
   },
@@ -55,7 +59,7 @@ export function reviseRow(
   id: string,
   revision: number,
   from: string,
-  edit: { name?: string; included?: boolean },
+  edit: { name?: string; destination?: string; included?: boolean },
 ): SavedPlan;
 export function loadRecord(directory: string, id: string): SavedPlan;
 export function executeSaved(

@@ -1,12 +1,18 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { extract } from "../content";
+import {
+  excludedLayoutDirectory,
+  isLayoutFile,
+  isLayoutFolder,
+} from "../layout-paths";
 import { isSafeRelativePath } from "./sanitize";
 import type { FileEntry } from "./types";
 
 export type WalkOptions = {
   folderPath: string;
   recursive?: boolean;
+  layout?: boolean;
   includeHidden?: boolean;
   maxFiles?: number;
   selected?: string[];
@@ -18,6 +24,7 @@ export type WalkOptions = {
 export async function scanFiles(options: WalkOptions) {
   const {
     recursive,
+    layout,
     includeHidden,
     maxFiles = 50,
     selected,
@@ -25,10 +32,24 @@ export async function scanFiles(options: WalkOptions) {
     signal,
   } = options;
   const folder = await realpath(options.folderPath);
+  if (
+    layout &&
+    (folder.split("/").some(excludedLayoutDirectory) ||
+      (await lstat(options.folderPath)).isSymbolicLink())
+  )
+    throw new Error(
+      "Choose a folder outside packages, dependencies and Git metadata, without a symbolic link.",
+    );
+  const device = layout ? (await lstat(folder)).dev : undefined;
+  const folders: string[] = [];
   const entries: string[] = [];
   if (selected) {
     for (const name of new Set(selected)) {
-      if (!isSafeRelativePath(name) || dirname(name) !== ".")
+      if (
+        !isSafeRelativePath(name) ||
+        dirname(name) !== "." ||
+        (layout && !isLayoutFile(name))
+      )
         throw new Error("Choose files from one folder.");
       entries.push(name);
     }
@@ -39,6 +60,8 @@ export async function scanFiles(options: WalkOptions) {
       const dir = pending.pop()!;
       const path = join(folder, dir);
       if ((await realpath(path)) !== path) continue;
+      if (layout && (await lstat(path)).dev !== device)
+        throw new Error("A folder changed volumes. Refresh the file list.");
       const children = await readdir(path, { withFileTypes: true });
       for (const child of children) {
         if (
@@ -48,14 +71,35 @@ export async function scanFiles(options: WalkOptions) {
         )
           continue;
         const name = join(dir, child.name);
-        if (child.isFile() && isSafeRelativePath(name)) entries.push(name);
-        else if (
-          recursive &&
-          child.isDirectory() &&
-          ![".git", "node_modules"].includes(child.name) &&
-          !/\.(app|bundle|photoslibrary)$/i.test(child.name)
-        )
-          pending.push(name);
+        if (child.isFile()) {
+          if (layout ? isLayoutFile(name) : isSafeRelativePath(name))
+            entries.push(name);
+          continue;
+        }
+        if (!child.isDirectory()) continue;
+        if (layout) {
+          if (!isLayoutFolder(name)) continue;
+          signal?.throwIfAborted();
+          const subfolder = join(folder, name);
+          const info = await lstat(subfolder);
+          if (
+            !info.isDirectory() ||
+            info.dev !== device ||
+            (await realpath(subfolder)) !== subfolder
+          )
+            continue;
+          folders.push(name);
+          if (folders.length > 200)
+            throw new Error(
+              "More than 200 folders. Choose a smaller folder or turn off subfolders.",
+            );
+        } else if (
+          [".git", "node_modules"].includes(child.name) ||
+          /\.(app|bundle|photoslibrary)$/i.test(child.name)
+        ) {
+          continue;
+        }
+        if (recursive) pending.push(name);
       }
     }
   }
@@ -67,7 +111,7 @@ export async function scanFiles(options: WalkOptions) {
     if ((await realpath(dirname(path))) !== dirname(path))
       throw new Error("A selected folder changed. Choose it again.");
     const info = await lstat(path);
-    if (!info.isFile())
+    if (!info.isFile() || (layout && info.dev !== device))
       throw new Error(
         "Choose regular files. A selected entry changed or is a link.",
       );
@@ -84,7 +128,11 @@ export async function scanFiles(options: WalkOptions) {
       issue: excerpt.issue,
     });
   }
-  return { files, omitted: entries.length - files.length };
+  return {
+    files,
+    folders: folders.sort(),
+    omitted: entries.length - files.length,
+  };
 }
 
 export async function listFiles(options: WalkOptions) {

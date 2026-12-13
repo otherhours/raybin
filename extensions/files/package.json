@@ -2,7 +2,7 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "raytchet-files",
   "title": "Files",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Rename, organize, and summarize selected files with your chosen LLM provider.",
   "icon": "files.png",
@@ -24,7 +24,7 @@
     {
       "name": "organize-folder",
       "title": "Organize Folder",
-      "description": "Review and undo suggested moves into chosen folders",
+      "description": "Suggest a new layout or sort into chosen folders, then review, apply, and undo moves",
       "mode": "view"
     },
     {
@@ -58,6 +58,10 @@
         {
           "title": "Codex CLI",
           "value": "codex"
+        },
+        {
+          "title": "Claude Code CLI",
+          "value": "claude"
         },
         {
           "title": "Antigravity CLI (Gemini)",
@@ -94,6 +98,13 @@
       "type": "textfield",
       "required": false,
       "description": "Optional model override. Leave empty for the CLI default."
+    },
+    {
+      "name": "claudeModel",
+      "title": "Claude Model",
+      "type": "textfield",
+      "required": false,
+      "description": "Optional model override. Leave empty for the Claude Code CLI default."
     },
     {
       "name": "antigravityModel",
