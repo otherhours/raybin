@@ -36,6 +36,8 @@ const initialPresets = [
 ];
 const defaultMove =
   "Sort these files into the chosen folders according to their purpose.";
+const defaultLayout =
+  "Group related files by purpose or project. Reuse useful folders and suggest new ones where needed. Leave uncertain files in place.";
 function SavePreset({
   instruction,
   onSave,
@@ -75,6 +77,8 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
   const { push } = useNavigation();
   const [folder, setFolder] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>();
+  const [suggestLayout, setSuggestLayout] = useState(false);
+  const chooseDestinations = move && !suggestLayout;
   const [recursive, setRecursive] = useState(false);
   const [limit, setLimit] = useState("50");
   const [choices, setChoices] = useState<string[]>([]);
@@ -83,6 +87,7 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
   const [inventory, setInventory] = useState<{
     key: string;
     files: string[];
+    folders: string[];
     omitted: number;
   }>();
   const [error, setError] = useState("");
@@ -92,7 +97,14 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
   const [presets, setPresets] = useState<Preset[]>(initialPresets);
   const [refresh, setRefresh] = useState(0);
   const root = folder[0];
-  const key = JSON.stringify([root, selected, recursive, limit, refresh]);
+  const key = JSON.stringify([
+    root,
+    selected,
+    recursive,
+    suggestLayout,
+    limit,
+    refresh,
+  ]);
   useEffect(() => {
     let active = true;
     finderSelection()
@@ -130,15 +142,21 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
       .then(() =>
         scanFiles({
           folderPath: safeFolder(root),
+          layout: suggestLayout,
           selected,
           recursive,
           maxFiles: Number(limit),
           signal: controller.signal,
         }),
       )
-      .then(({ files, omitted }) => {
+      .then(({ files, folders, omitted }) => {
         if (!controller.signal.aborted)
-          setInventory({ key, files: files.map((f) => f.relative), omitted });
+          setInventory({
+            key,
+            files: files.map((f) => f.relative),
+            folders,
+            omitted,
+          });
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
@@ -149,7 +167,7 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
     let active = true;
     setDestinations([]);
     setChoices([]);
-    if (move && root)
+    if (chooseDestinations && root)
       readdir(root, { withFileTypes: true })
         .then((entries) => {
           if (active)
@@ -171,12 +189,12 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
     return () => {
       active = false;
     };
-  }, [move, root, refresh]);
+  }, [chooseDestinations, root, refresh]);
   const ready =
     !!task.provider &&
     inventory?.key === key &&
     !!inventory.files.length &&
-    (!move || !!destinations.length);
+    (!chooseDestinations || !!destinations.length);
   async function submit() {
     if (!ready || !task.provider || !inventory) return;
     const provider = task.provider;
@@ -184,18 +202,24 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
       const saved = await withLock(stateDir, () =>
         preview(root, stateDir, {
           kind,
+          suggestLayout,
           provider,
           selected,
           expectedFiles: inventory.files,
+          expectedFolders: suggestLayout ? inventory.folders : undefined,
           settings: {
             ...defaultSettings,
             recursive,
             maxFiles: Number(limit),
             prompt:
               instruction.trim() ||
-              (move ? defaultMove : defaultSettings.prompt),
+              (suggestLayout
+                ? defaultLayout
+                : move
+                  ? defaultMove
+                  : defaultSettings.prompt),
           },
-          destinations,
+          destinations: chooseDestinations ? destinations : [],
           includeExcerpts: excerpts,
           helper: documentHelper,
           signal,
@@ -212,7 +236,13 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
         <ActionPanel>
           {ready && !task.busy && (
             <Action.SubmitForm
-              title={move ? "Preview Moves" : "Preview Renames"}
+              title={
+                suggestLayout
+                  ? "Preview Layout"
+                  : move
+                    ? "Preview Moves"
+                    : "Preview Renames"
+              }
               onSubmit={submit}
             />
           )}
@@ -272,7 +302,27 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
           allowMultipleSelection={false}
         />
       )}
-      {!move && !selected && (
+      {move && (
+        <Form.Dropdown
+          id="organization"
+          title="Organization"
+          value={suggestLayout ? "layout" : "chosen"}
+          onChange={(value) => {
+            const layout = value === "layout";
+            setSuggestLayout(layout);
+            if (!layout) setRecursive(false);
+            if (instruction === defaultMove || instruction === defaultLayout)
+              setInstruction(layout ? defaultLayout : defaultMove);
+          }}
+        >
+          <Form.Dropdown.Item value="chosen" title="Use Chosen Folders" />
+          <Form.Dropdown.Item value="layout" title="Suggest Layout" />
+        </Form.Dropdown>
+      )}
+      {suggestLayout && (
+        <Form.Description text="Review new folders and file moves before applying. Filenames stay the same." />
+      )}
+      {!chooseDestinations && !selected && (
         <Form.Checkbox
           id="recursive"
           label="Include subfolders"
@@ -290,7 +340,7 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
           <Form.Dropdown.Item key={n} value={n} title={n} />
         ))}
       </Form.Dropdown>
-      {move && (
+      {chooseDestinations && (
         <Form.TagPicker
           id="destinations"
           title="Allowed Folders"
@@ -302,8 +352,8 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
           ))}
         </Form.TagPicker>
       )}
-      {move && root && !choices.length && (
-        <Form.Description text="Create destination folders inside the selected folder, then refresh the file list." />
+      {chooseDestinations && root && !choices.length && (
+        <Form.Description text="Choose Suggest Layout to propose new folders, or create folders in Finder and refresh." />
       )}
       {!move && (
         <Form.Dropdown
@@ -336,19 +386,25 @@ export function Changes({ kind }: { kind: "rename" | "move" }) {
       <Form.Description
         title="Preview"
         text={[
-          task.status,
+          suggestLayout && task.provider && task.provider.kind !== "ollama"
+            ? task.status + " · May send data to the cloud"
+            : task.status,
           error ||
             (inventory
               ? inventory.files.length +
                 " files · " +
+                (suggestLayout
+                  ? inventory.folders.length + " folders · "
+                  : "") +
                 inventory.omitted +
                 " omitted"
               : root
                 ? "Reading file list…"
                 : "Choose a folder"),
-          excerpts
-            ? "Names, sizes and up to 400 bytes of text per file"
-            : "Names and sizes only",
+          (suggestLayout
+            ? "Instructions, relative paths, folder names and file sizes"
+            : "Names and sizes") +
+            (excerpts ? " plus up to 400 bytes of text per file" : " only"),
         ].join("\n")}
       />
     </Form>

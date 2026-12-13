@@ -33,7 +33,15 @@ Set **Runner SSH Alias** in System’s extension preferences. Use an alias alrea
 
 ### Files provider
 
-Choose **Settings → Extensions → Files → LLM Provider**. New installs default to **Codex CLI**. Run `codex login` once on the Mac. To use Gemini, choose **Antigravity CLI** and sign in with `agy`. Both CLIs support a separate optional model override. **Local Ollama** uses an installed model and the daemon at `127.0.0.1:11434`. **OpenAI API key** uses your saved password preference or the Raycast environment’s `OPENAI_API_KEY`.
+Choose **Settings → Extensions → Files → LLM Provider**. Each CLI has its own optional model override. The CLIs run on your Mac and usually send requests to a cloud service. Choose **Local Ollama** to run inference locally.
+
+| Provider | Setup |
+| --- | --- |
+| Codex CLI (default) | Run `codex login` once on the Mac. |
+| Claude Code CLI | Install a recent Claude Code with `--safe-mode` and `--json-schema`. Run `claude auth login`. Files disables built-in tools and session persistence. Managed policies can still apply. |
+| Antigravity CLI (Gemini) | Sign in with `agy`. |
+| Local Ollama | Start Ollama at `127.0.0.1:11434` and select an installed local model. |
+| OpenAI API key | Set the password preference or the Raycast environment’s `OPENAI_API_KEY`. |
 
 The provider preference retains its original key. Explicit selections carry over. If you previously relied on the default Automatic behavior, select **Automatic (legacy)** to restore startup fallback from Codex to a billed API key. A failed model request stays on the chosen provider. Saved plans can be applied or undone offline.
 
@@ -45,7 +53,16 @@ Review each suggested name and reason. Use **Edit Filename** and **Skip File** t
 
 ### Organize Folder
 
-Select a folder and choose one or more existing child folders as allowed destinations. Files proposes moves for top-level files, preserving their names. Review the suggested destinations and skip any unwanted moves. The command keeps a move journal for undo and interrupted batches. Destination folders must be on the same volume.
+Select one folder in Finder or choose it in Raycast. **Use Chosen Folders** keeps the original behavior, sorting top-level files into existing child folders you select.
+
+To have Files design a layout, choose **Organization → Suggest Layout**.
+
+1. Turn on **Include subfolders** to consider nested files. Pick a file limit and describe your goal. For example, “Group by client, then project. Keep receipts together by year.”
+2. Check the provider and counts. **Preview Layout** sends your instructions, relative paths, folder names and file sizes. Text excerpts are optional. Preview saves a plan and leaves the selected folder untouched.
+3. Review the moves by destination. Use **Edit Destination** to enter a relative folder such as `Clients/Acme`, or **Skip File** to leave a file in place. Check the list of new folders before confirming **Apply**.
+4. Use **Saved Plans → Review Plan → Undo This Plan** to restore moved files, including completed moves from an interrupted batch. Undo leaves existing folders and any new folders containing other items in place.
+
+Files keeps filenames intact and works within the selected folder on one volume. It checks file and folder identities before moving anything and stops on a new collision. Suggest Layout considers up to 200 files and 200 visible folders, up to six levels deep, with a 128 KiB request limit. The file limit defaults to 50. Hidden entries, symlinks, common macOS packages and `node_modules` are skipped. Use a smaller folder if the inventory exceeds the limits. Review changes carefully for files referenced by other apps or projects.
 
 ### Summarize Selected Files
 

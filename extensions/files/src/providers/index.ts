@@ -1,4 +1,5 @@
 import { antigravityInvocation, readAntigravityResult } from "./antigravity";
+import { claudeArgs, readClaudeResult } from "./claude";
 import { ollamaChat } from "./ollama";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -42,6 +43,7 @@ export interface Task {
 export function providerLabel(provider: Provider) {
   const names = {
     codex: "Codex CLI",
+    claude: "Claude Code CLI",
     antigravity: "Antigravity CLI",
     ollama: "Local Ollama",
     openai: "OpenAI API",
@@ -54,10 +56,18 @@ async function askCLI(
   task: Task,
 ) {
   const dir = await mkdtemp(join(tmpdir(), "raybin-files-rename-"));
-  try {
-    const schemaPath = join(dir, "schema.json"),
-      resultPath = join(dir, "result.json");
+  const resultPath = join(dir, "result.json");
+
+  async function invocation() {
+    if (provider.kind === "claude")
+      return {
+        executable: provider.binary,
+        args: claudeArgs(task.schema, provider.model),
+      };
+
+    const schemaPath = join(dir, "schema.json");
     await writeFile(schemaPath, JSON.stringify(task.schema), { mode: 0o600 });
+    const model = provider.model ? ["--model", provider.model] : [];
     const args =
       provider.kind === "codex"
         ? [
@@ -83,7 +93,7 @@ async function askCLI(
             schemaPath,
             "--output-last-message",
             resultPath,
-            ...(provider.model ? ["--model", provider.model] : []),
+            ...model,
             "-",
           ]
         : [
@@ -114,13 +124,16 @@ async function askCLI(
             schemaPath,
             "--print-timeout",
             "110s",
-            ...(provider.model ? ["--model", provider.model] : []),
+            ...model,
           ];
-    const invocation =
-      provider.kind === "antigravity"
-        ? antigravityInvocation(provider.binary, args)
-        : { executable: provider.binary, args };
-    const request = run(invocation.executable, invocation.args, {
+    return provider.kind === "antigravity"
+      ? antigravityInvocation(provider.binary, args)
+      : { executable: provider.binary, args };
+  }
+
+  try {
+    const { executable, args } = await invocation();
+    const request = run(executable, args, {
       signal: task.signal,
       cwd: dir,
       timeout: 120000,
@@ -132,11 +145,12 @@ async function askCLI(
     });
     const content = task.instructions + "\n\n" + task.input;
     request.child.stdin?.end(
-      provider.kind === "codex"
-        ? content
-        : JSON.stringify({ event: "user", message: { content } }) + "\n",
+      provider.kind === "antigravity"
+        ? JSON.stringify({ event: "user", message: { content } }) + "\n"
+        : content,
     );
     const { stdout } = await request;
+    if (provider.kind === "claude") return readClaudeResult(stdout);
     if (provider.kind === "antigravity") return readAntigravityResult(stdout);
     return await readFile(resultPath, "utf8");
   } catch {

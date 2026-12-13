@@ -7,11 +7,12 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 export type Provider =
-  | { kind: "codex" | "antigravity"; binary: string; model?: string }
+  | { kind: "codex" | "claude" | "antigravity"; binary: string; model?: string }
   | { kind: "openai"; key: string; model: string }
   | { kind: "ollama"; model: string };
 type Preferences = {
   codexModel?: string;
+  claudeModel?: string;
   antigravityModel?: string;
   renameProvider?: string;
   openaiKey?: string;
@@ -20,7 +21,7 @@ type Preferences = {
 };
 export class ProviderError extends Error {}
 
-async function findCLI(name: "codex" | "agy") {
+async function findCLI(name: "codex" | "claude" | "agy") {
   const dirs = [
     join(homedir(), ".local/bin"),
     ...(process.env.PATH || "").split(delimiter),
@@ -40,8 +41,8 @@ async function findCLI(name: "codex" | "agy") {
     try {
       await access(binary, constants.X_OK);
       if (!(await stat(binary)).isFile()) continue;
-      if (name === "codex")
-        await run(binary, ["login", "status"], {
+      if (name !== "agy")
+        await run(binary, [name === "codex" ? "login" : "auth", "status"], {
           timeout: 5000,
           cwd: tmpdir(),
         });
@@ -102,6 +103,18 @@ export async function resolveProvider(
       throw new ProviderError(
         "Install Codex CLI and run codex login, then reopen the Files command.",
       );
+  }
+  if (mode === "claude") {
+    const binary = await lookup("claude");
+    if (!binary)
+      throw new ProviderError(
+        "Install or update Claude Code and run claude auth login, then reopen the Files command.",
+      );
+    return {
+      kind: "claude",
+      binary,
+      model: prefs.claudeModel?.trim() || undefined,
+    };
   }
   if (mode === "antigravity") {
     const binary = await lookup("agy");
