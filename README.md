@@ -77,9 +77,34 @@ In Raycast choose **Settings → Script Commands → Add Script Directory** and 
 - **Hosted Atlas.** Put your full HTTPS URL on one line in `~/.config/otherhours/atlas-url`. An exported `ATLAS_URL` takes precedence when available to Raycast.
 - **Local Atlas.** Install the configured Atlas launcher at `~/.local/bin/atlas`, keep an Infra checkout with `~/repos/infra/bin/atlas`, or supply its executable path in `ATLAS_LAUNCHER`. If these are absent, the script also recognizes the older Wick checkout's Atlas launcher.
 
+## Clean up Raycast search
+
+Use [raycast-cleanup.mjs](tools/raycast-cleanup.mjs) on **macOS with Raycast 2.16.x and Node 22.22.2 or newer**. It uses built-in Node modules and macOS dialogs. No package install or Raycast Pro subscription is needed.
+
+1. In Raycast run **Export Settings & Data**. Keep this fresh, encrypted export as your backup.
+2. From the repository root run `node tools/raycast-cleanup.mjs`.
+3. Select the export and enter its passphrase in the Mac dialog. The app picker starts with the apps enabled in the export. Command-click to toggle individual apps, or click one to start over and Command-click to add others. Choose **Build files**.
+4. In Raycast run **Import Settings & Data**. Select only **Settings, Aliases & Hotkeys** and use `Minimal.rayconfig` from the new `Raycast-cleanup-*` folder in Downloads. Both files use the original passphrase.
+
+The preset keeps the selected apps, Clipboard History, calculator math, Search Files, Script Commands, Settings, Import and Export. It switches to compact mode with high search sensitivity and keeps file results out of ordinary searches. It hides built-in AI, Window Management, System Actions, individual settings panes and other extra commands. Third-party and local extensions stay untouched.
+
+The picker scans standard Mac app folders. It may include helper bundles Raycast already filters out. Apps in custom search folders stay untouched. New apps follow Raycast defaults until the next run.
+
+### Verify or undo
+
+After importing, **export again** with the same passphrase. Run the following command with the path to the generated file, then choose the new export in the dialog.
+
+```sh
+node tools/raycast-cleanup.mjs --check /path/to/Minimal.rayconfig
+```
+
+The check compares the requested changes. Exit status 0 means they match, 1 means some could not be confirmed, and 2 indicates an error. You can also supply the current export as the last argument to either command.
+
+To reverse a run, import its matching `Undo.rayconfig` using the same category. Both imports include the general settings from the source export, so use a current backup to avoid rolling back later edits. The script uses Raycast’s version-specific archive format and leaves the original file and live settings alone. Keep all exports private. See [Raycast’s import and export guide](https://manual.raycast.com/import-export).
+
 ## Verify and package
 
-From the repo root, run `node --test tests/atlas.test.mjs` for the standalone script. In each extension directory, run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build`. Run `npm run bundle` to produce `raybin-files.rayext` or `raybin-system.rayext` in that directory. GitLab CI verifies each package independently and retains its bundle.
+From the repo root, run `node --test tests/*.test.mjs` for the standalone scripts. In each extension directory, run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build`. Run `npm run bundle` to produce `raybin-files.rayext` or `raybin-system.rayext` in that directory. GitLab CI verifies each package independently and retains its bundle.
 
 ## Compare two Macs without Cloud Sync
 
