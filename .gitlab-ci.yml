@@ -19,7 +19,11 @@ default:
 verify-scripts:
   script:
     - sh -n scripts/open-atlas.sh
-    - node --test tests/*.test.mjs
+    - node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=script-tests.xml tests/*.test.mjs
+  artifacts:
+    expire_in: 1 week
+    reports:
+      junit: script-tests.xml
 
 verify-extension:
   parallel:
@@ -29,10 +33,12 @@ verify-extension:
     - cd "extensions/$EXTENSION"
     - if [ "$EXTENSION" = system ]; then sh -n assets/runner-report.sh; fi
     - npm ci --no-fund --no-audit
-    - npm test
+    - node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=extension-tests.xml tests/*.test.*
     - npm run typecheck
     - npm run bundle
   artifacts:
+    reports:
+      junit: "extensions/$EXTENSION/extension-tests.xml"
     paths:
       - extensions/$EXTENSION/raybin-$EXTENSION.rayext
 
