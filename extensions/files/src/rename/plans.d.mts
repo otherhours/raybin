@@ -62,6 +62,10 @@ export function reviseRow(
   edit: { name?: string; destination?: string; included?: boolean },
 ): SavedPlan;
 export function loadRecord(directory: string, id: string): SavedPlan;
+export function loadHistory(
+  directory: string,
+  kind: "rename" | "move",
+): Promise<{ records: SavedPlan[]; unavailable: string[] }>;
 export function executeSaved(
   operation: "apply" | "undo",
   id: string,

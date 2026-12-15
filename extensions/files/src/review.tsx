@@ -7,12 +7,12 @@ import {
   List,
   useNavigation,
 } from "@raycast/api";
-import { readdir } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { useEffect, useState } from "react";
 import { stateDir, useFilesCommand } from "./command";
 import {
   executeSaved,
+  loadHistory,
   loadRecord,
   reviseRow,
   withLock,
@@ -21,22 +21,55 @@ import {
 
 export function History({ kind }: { kind: "rename" | "move" }) {
   const [records, setRecords] = useState<SavedPlan[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const retry = (
+    <ActionPanel>
+      <Action title="Retry Loading Plans" onAction={() => setRefresh((i) => i + 1)} />
+    </ActionPanel>
+  );
   useEffect(() => {
-    withLock(stateDir, async () =>
-      (await readdir(stateDir))
-        .filter((n) => /^[a-f0-9-]{36}\.json$/.test(n))
-        .map((n) => loadRecord(stateDir, n.slice(0, -5)))
-        .filter((r) => (r.kind || "rename") === kind)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    )
-      .then(setRecords)
-      .catch((e) => setError(e.message));
+    let active = true;
+    setLoading(true);
+    setError("");
+    setRecords([]);
+    setUnavailable([]);
+    loadHistory(stateDir, kind)
+      .then((history) => {
+        if (!active) return;
+        setRecords(history.records);
+        setUnavailable(history.unavailable);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load saved plans.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [kind, refresh]);
   return (
-    <List navigationTitle="Saved Plans">
-      <List.EmptyView title={error || "No saved plans"} />
+    <List navigationTitle="Saved Plans" isLoading={loading}>
+      <List.EmptyView
+        title={loading ? "Loading saved plans…" : error || "No saved plans"}
+        actions={error ? retry : undefined}
+      />
+      {unavailable.length > 0 && (
+        <List.Section title={`Unavailable plans (${unavailable.length})`}>
+          {unavailable.map((id) => (
+            <List.Item
+              key={id}
+              title="Could not confirm plan state"
+              subtitle={id}
+              actions={retry}
+            />
+          ))}
+        </List.Section>
+      )}
       {records.map((r) => (
         <List.Item
           key={r.id}

@@ -314,6 +314,12 @@ export function orderOkItems(items: RenamePlanItem[]): RenamePlanItem[] {
   if (items.length <= 1) return [...items];
 
   const remaining = new Set(items);
+  const reserved = new Set(
+    items.flatMap((item) => [
+      item.fromPath.toLowerCase(),
+      item.toPath.toLowerCase(),
+    ]),
+  );
   const ordered: RenamePlanItem[] = [];
 
   while (remaining.size > 0) {
@@ -332,7 +338,7 @@ export function orderOkItems(items: RenamePlanItem[]): RenamePlanItem[] {
       remaining.delete(victim);
       const tempBase = uniqueTemporaryBasename(
         dirname(victim.fromPath),
-        victim.fromName,
+        reserved,
       );
       const tempName = temporaryRelative(victim.fromName, tempBase);
       const tempPath = join(dirname(victim.fromPath), tempBase);
@@ -360,18 +366,18 @@ export function orderOkItems(items: RenamePlanItem[]): RenamePlanItem[] {
   return ordered;
 }
 
-function uniqueTemporaryBasename(dir: string, fromRelative: string): string {
-  const base = fromRelative.includes("/")
-    ? fromRelative.slice(fromRelative.lastIndexOf("/") + 1)
-    : fromRelative;
+function uniqueTemporaryBasename(dir: string, reserved: Set<string>): string {
+  // The hop is a journaled path. Keep it short even when the original
+  // basename already uses the full length accepted by the path validator.
   for (let n = 0; n < 1000; n++) {
-    const candidate =
-      n === 0
-        ? `.__rename_tmp__${process.pid}__${base}`
-        : `.__rename_tmp__${process.pid}_${n}__${base}`;
-    if (!existsSync(join(dir, candidate))) return candidate;
+    const candidate = `.__rename_tmp__${process.pid}_${n}`;
+    const path = join(dir, candidate);
+    const key = path.toLowerCase();
+    if (reserved.has(key) || lstatSync(path, { throwIfNoEntry: false })) continue;
+    reserved.add(key);
+    return candidate;
   }
-  throw new Error(`could not allocate free temp name for ${fromRelative}`);
+  throw new Error("Could not allocate a free temporary name for the cycle.");
 }
 
 function temporaryRelative(fromRelative: string, tempBase: string): string {

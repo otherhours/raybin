@@ -417,7 +417,9 @@ function applyLog(record, directory) {
   )
     throw new Error("Invalid journal name.");
   const path = join(directory, record.activeLog);
-  if (!existsSync(path)) return;
+  // An interrupted operation without a journal has an unknown outcome.
+  // Leave its record intact so a missing journal can be restored and retried.
+  if (!existsSync(path)) throw new Error("The saved rename journal is missing.");
   const log = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(log.renames))
     throw new Error("The saved rename journal is invalid.");
@@ -712,7 +714,42 @@ export function executeSaved(operation, id, directory, revision) {
   return record;
 }
 
-export function withLock(directory, fn) {
+export function loadHistory(directory, kind) {
+  // loadRecord may complete an interrupted operation. Keep discovery and
+  // recovery under the same exclusive lock, even for the other command.
+  return withLock(directory, () => {
+    const records = [];
+    const unavailable = [];
+    for (const name of readdirSync(directory)) {
+      if (!name.endsWith(".json")) continue;
+      const id = name.slice(0, -5);
+      if (!uuid.test(id)) continue;
+      try {
+        const record = loadRecord(directory, id);
+        if ((record.kind ?? "rename") !== kind) continue;
+        // A parseable record can still be incomplete. A bad timestamp, for
+        // example, must not break the sort for all of the other records.
+        if (
+          typeof record.folder !== "string" ||
+          typeof record.updatedAt !== "string" ||
+          !Array.isArray(record.items) ||
+          !record.items.every(
+            (row) => typeof row?.from === "string" && typeof row?.to === "string",
+          )
+        )
+          throw new Error("Incomplete history record.");
+        records.push(record);
+      } catch {
+        // Do not copy paths or raw parse errors into the list.
+        unavailable.push(id);
+      }
+    }
+    records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return { records, unavailable };
+  });
+}
+
+export async function withLock(directory, fn) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const lock = join(directory, ".operation-lock");
   if (existsSync(lock)) {

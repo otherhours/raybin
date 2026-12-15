@@ -1,10 +1,12 @@
 import test from "node:test";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -15,9 +17,12 @@ import { join } from "node:path";
 import {
   defaultSettings,
   executeSaved,
+  loadHistory,
+  withLock,
   preview,
   validateSettings,
 } from "../src/rename/plans.mjs";
+import { buildPlan, orderOkItems } from "../src/rename/apply.ts";
 import { listFiles } from "../src/rename/walk.ts";
 
 function fixture(t, files) {
@@ -155,7 +160,6 @@ test("interrupted cycle journal recovers its actual temporary filename before un
       { from: "b.txt", to: "a.txt" },
     ],
   });
-  const { renameSync } = await import("node:fs");
   const temporary = ".__rename_tmp__fixture__a.txt";
   renameSync(join(folder, "a.txt"), join(folder, temporary));
   record.beforePositions = { ...record.positions };
@@ -263,4 +267,190 @@ test("file discovery respects recursion, hidden entries, exclusions, symlinks an
   assert.deepEqual(await names({ recursive: true, includeHidden: true }), [
     ".hidden", ".private/entry.txt", "sub/entry.txt", "z.txt",
   ]);
+});
+
+test("a damaged sibling does not block History, legacy plans or Undo", async (t) => {
+  const { folder, state } = fixture(t, { "draft.txt": "original" });
+  const plan = await preview(folder, state, {
+    propose: async () => [{ from: "draft.txt", to: "ready.txt" }],
+  });
+  const applied = executeSaved("apply", plan.id, state);
+  applied.version = 1;
+  delete applied.kind;
+  writeFileSync(join(state, plan.id + ".json"), JSON.stringify(applied));
+
+  const bad = [randomUUID(), randomUUID(), randomUUID()];
+  const interrupted = join(state, bad[0] + ".json");
+  writeFileSync(interrupted, '{"kind":"move",');
+  writeFileSync(join(state, bad[1] + ".json"), " ".repeat(2 * 1024 * 1024 + 1));
+  writeFileSync(
+    join(state, bad[2] + ".json"),
+    JSON.stringify({ ...applied, id: bad[2], updatedAt: null }),
+  );
+  const history = await loadHistory(state, "rename");
+  assert.deepEqual(history.records.map((p) => p.id), [plan.id]);
+  assert.deepEqual(history.unavailable.sort(), bad.slice().sort());
+  assert.equal(readFileSync(interrupted, "utf8"), '{"kind":"move",');
+  assert.deepEqual((await loadHistory(state, "move")).records, []);
+  assert.equal(executeSaved("undo", plan.id, state).state, "undone");
+  assert.equal(readFileSync(join(folder, "draft.txt"), "utf8"), "original");
+});
+
+test("missing and truncated journals stay recoverable until restored", async (t) => {
+  const { folder, state } = fixture(t, { "a.txt": "original" });
+  const record = await preview(folder, state, {
+    propose: async () => [{ from: "a.txt", to: "b.txt" }],
+  });
+  record.beforePositions = { ...record.positions };
+  record.activeLog = record.id + ".apply.fixture.json";
+  record.state = "applying";
+  record.canApply = false;
+  const path = join(state, record.id + ".json");
+  const journal = join(state, record.activeLog);
+  const interrupted = JSON.stringify(record);
+  writeFileSync(path, interrupted);
+  renameSync(join(folder, "a.txt"), join(folder, "b.txt"));
+  for (const truncated of [false, true]) {
+    if (truncated) writeFileSync(journal, "{");
+    assert.deepEqual(await loadHistory(state, "rename"), {
+      records: [],
+      unavailable: [record.id],
+    });
+    assert.equal(readFileSync(path, "utf8"), interrupted);
+    assert.equal(readFileSync(join(folder, "b.txt"), "utf8"), "original");
+  }
+
+  writeFileSync(
+    journal,
+    JSON.stringify({ renames: [], pending: { from: "b.txt", to: "a.txt" } }),
+  );
+  const retried = await loadHistory(state, "rename");
+  assert.deepEqual(retried.unavailable, []);
+  assert.equal(retried.records[0].recovered, true);
+  assert.equal(retried.records[0].canUndo, true);
+  assert.equal(executeSaved("undo", record.id, state).state, "undone");
+  assert.equal(readFileSync(join(folder, "a.txt"), "utf8"), "original");
+});
+
+test("a busy History rejects asynchronously and preserves the owner's lock", async (t) => {
+  const { state } = fixture(t, {});
+  const lock = join(state, ".operation-lock");
+  await withLock(state, async () => {
+    const original = readFileSync(lock, "utf8");
+    const pending = loadHistory(state, "rename");
+    await assert.rejects(pending, /already running/);
+    assert.equal(readFileSync(lock, "utf8"), original);
+    await assert.rejects(withLock(state, () => assert.fail("ran twice")), /already running/);
+  });
+  await assert.rejects(
+    withLock(state, () => { throw new Error("fixture failure"); }),
+    /fixture failure/,
+  );
+  assert.deepEqual(await loadHistory(state, "rename"), { records: [], unavailable: [] });
+});
+
+test("cancelling a pending preview lets History retry without persisting a plan", async (t) => {
+  const { folder, state } = fixture(t, { "draft.txt": "original" });
+  const controller = new AbortController();
+  let started;
+  const ready = new Promise((resolve) => { started = resolve; });
+  const pending = withLock(state, () => preview(folder, state, {
+    signal: controller.signal,
+    includeExcerpts: false,
+    propose: ({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      started();
+    }),
+  }));
+  await ready;
+  try {
+    await assert.rejects(loadHistory(state, "rename"), /already running/);
+  } finally {
+    controller.abort();
+    await assert.rejects(pending, { name: "AbortError" });
+  }
+  assert.deepEqual(await loadHistory(state, "rename"), { records: [], unavailable: [] });
+  assert.deepEqual(readdirSync(state), []);
+  assert.equal(readFileSync(join(folder, "draft.txt"), "utf8"), "original");
+});
+
+test("long cycles and independent moves apply and undo without touching occupied temporary names", async (t) => {
+  for (const length of [190, 200]) {
+    const a = "a".repeat(length - 4) + ".txt";
+    const b = "b".repeat(length - 4) + ".txt";
+    const occupied = `.__rename_tmp__${process.pid}_0`;
+    const { folder, state } = fixture(t, {
+      [a]: "A",
+      [b]: "B",
+      "note.txt": "Note",
+      [occupied]: "Keep",
+    });
+    const dangling = `.__rename_tmp__${process.pid}_1`;
+    symlinkSync("missing", join(folder, dangling));
+    const original = readdirSync(folder).sort();
+    const saved = await preview(folder, state, {
+      propose: async () => [
+        { from: a, to: b },
+        { from: b, to: a },
+        { from: "note.txt", to: "ready.txt" },
+      ],
+    });
+    assert.equal(saved.eligible, 3);
+    const applied = executeSaved("apply", saved.id, state);
+    assert.equal(applied.applied, 3);
+    assert.equal(readFileSync(join(folder, a), "utf8"), "B");
+    assert.equal(readFileSync(join(folder, b), "utf8"), "A");
+    assert.equal(readFileSync(join(folder, "ready.txt"), "utf8"), "Note");
+    assert.equal(executeSaved("undo", saved.id, state).state, "undone");
+    assert.deepEqual(readdirSync(folder).sort(), original);
+    assert.equal(readFileSync(join(folder, a), "utf8"), "A");
+    assert.equal(readFileSync(join(folder, b), "utf8"), "B");
+    assert.equal(readFileSync(join(folder, "note.txt"), "utf8"), "Note");
+    assert.equal(readFileSync(join(folder, occupied), "utf8"), "Keep");
+  }
+});
+
+test("a pending temporary hop for a 200-character name is recoverable after interruption", async (t) => {
+  const a = "a".repeat(196) + ".txt";
+  const b = "b".repeat(196) + ".txt";
+  const { folder, state } = fixture(t, { [a]: "A", [b]: "B" });
+  const record = await preview(folder, state, {
+    propose: async () => [{ from: a, to: b }, { from: b, to: a }],
+  });
+  const [hop] = orderOkItems(buildPlan(folder, record.approved, false).items);
+  assert.equal(hop.fromName, a);
+  assert.ok(hop.toName.length <= 200);
+  record.beforePositions = { ...record.positions };
+  record.activeLog = record.id + ".apply.fixture.json";
+  record.state = "applying";
+  record.canApply = false;
+  writeFileSync(join(state, record.id + ".json"), JSON.stringify(record));
+  writeFileSync(
+    join(state, record.activeLog),
+    JSON.stringify({ renames: [], pending: { from: hop.toName, to: a } }),
+  );
+  renameSync(hop.fromPath, hop.toPath);
+  const history = await loadHistory(state, "rename");
+  assert.deepEqual(history.unavailable, []);
+  assert.equal(history.records[0].positions[a], hop.toName);
+  assert.equal(history.records[0].canUndo, true);
+  assert.equal(executeSaved("undo", record.id, state).state, "undone");
+  assert.deepEqual(readdirSync(folder).sort(), [a, b]);
+  assert.equal(readFileSync(join(folder, a), "utf8"), "A");
+  assert.equal(readFileSync(join(folder, b), "utf8"), "B");
+});
+
+test("temporary hops reserve unrelated destinations and each other", async (t) => {
+  const { folder } = fixture(t, { a: "A", b: "B", c: "C", d: "D", e: "E" });
+  const target = `.__rename_tmp__${process.pid}_0`;
+  const rows = [
+    { from: "a", to: "b" }, { from: "b", to: "a" },
+    { from: "c", to: "d" }, { from: "d", to: "c" },
+    { from: "e", to: target },
+  ];
+  const steps = orderOkItems(buildPlan(folder, rows, false).items);
+  const hops = steps.filter((item) => item.message === "cycle break");
+  assert.equal(hops.length, 2);
+  assert.equal(new Set(hops.map((item) => item.toName)).size, 2);
+  assert.ok(hops.every((item) => item.toName !== target));
 });
