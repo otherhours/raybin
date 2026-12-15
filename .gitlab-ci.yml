@@ -19,6 +19,7 @@ default:
 verify-scripts:
   script:
     - sh -n scripts/open-atlas.sh
+    - sh -n scripts/upgrade-homebrew.sh
     - node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=script-tests.xml tests/*.test.mjs
   artifacts:
     expire_in: 1 week
