@@ -8,7 +8,7 @@ Raybin is the Otherhours repository for Raycast tools on macOS. Commands are gro
 | System | **Runner Status** checks a runner over SSH. **Runner Menu Bar** optionally refreshes its status every ten minutes. | [System](extensions/system/) |
 | Workflows | Reserved for the first named routine that coordinates multiple steps. Create its folder and package when that routine exists. | — |
 
-**Open Atlas** is a standalone [Script Command](scripts/open-atlas.sh) that launches your personal records dashboard.
+Standalone Script Commands include [Upgrade Homebrew Packages](scripts/upgrade-homebrew.sh) and [Open Atlas](scripts/open-atlas.sh).
 
 ## Install Files or System
 
@@ -70,9 +70,19 @@ Select up to 20 files in Finder or the command’s picker. Review the provider a
 
 Text and Markdown are read directly. PDFKit reads the first three PDF pages, and Apple Vision performs local OCR on scanned pages and supported images. PDF and image inputs are limited to 24 MiB each. Rename and Organize can use the same extraction with a 400-byte excerpt limit per file. The provider receives only the extracted text and requested metadata.
 
-## Install Open Atlas
+## Install Script Commands
 
-In Raycast choose **Settings → Script Commands → Add Script Directory** and select this repository's `scripts` directory. Configure either destination.
+In Raycast choose **Settings → Script Commands → Add Script Directory** and select this repository's `scripts` directory. Both commands use the same directory.
+
+### Upgrade Homebrew Packages
+
+Run **Upgrade Homebrew Packages** and close Raycast as soon as it says the upgrade started. macOS runs `brew update` followed by `brew upgrade` in a one-time background job. Running the command again while it's active reports that it's already running.
+
+Raybin requests a macOS notification on success or failure. To watch progress or check the latest result, run `tail -f ~/Library/Logs/Raybin/homebrew.log` in Terminal. Each new run replaces the log. If a package requires a password or other interactive input, retry that package in Terminal.
+
+### Open Atlas
+
+Configure either destination.
 
 - **Hosted Atlas.** Put your full HTTPS URL on one line in `~/.config/otherhours/atlas-url`. An exported `ATLAS_URL` takes precedence when available to Raycast.
 - **Local Atlas.** Install the configured Atlas launcher at `~/.local/bin/atlas`, keep an Infra checkout with `~/repos/infra/bin/atlas`, or supply its executable path in `ATLAS_LAUNCHER`. If these are absent, the script also recognizes the older Wick checkout's Atlas launcher.
@@ -122,4 +132,4 @@ node tools/raycast-setup.mjs --check raycast-setup.jsonl
 
 The diff marks baseline entries with `-` and this Mac’s entries with `+`. The check exits with 0 for a match, 1 for differences, and 2 for an error. Run the script without arguments to print the inventory. Each record comes from the Raycast app version or an extension manifest in `~/.config/raycast/extensions/` and lists the extension, its declared commands, and its version when available.
 
-The inventory covers files on disk. Command enablement, registered Script Command directories, aliases, hotkeys, and preference values are outside its scope. To transfer Store extensions and shortcuts, run **Export Settings & Data** on the reference Mac and **Import Settings & Data** on the other. Select the categories you want. For Files, System, and Open Atlas, follow the installation steps above on each Mac. [Raycast import and export guide](https://manual.raycast.com/import-export)
+The inventory covers files on disk. Command enablement, registered Script Command directories, aliases, hotkeys, and preference values are outside its scope. To transfer Store extensions and shortcuts, run **Export Settings & Data** on the reference Mac and **Import Settings & Data** on the other. Select the categories you want. For Files, System, and Script Commands, follow the installation steps above on each Mac. [Raycast import and export guide](https://manual.raycast.com/import-export)
