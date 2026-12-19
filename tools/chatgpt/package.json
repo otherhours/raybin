@@ -1,0 +1,9 @@
+{
+  "name": "chatgpt",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "chatgpt": "node chatgpt.mjs",
+    "test": "node --test *.test.mjs"
+  }
+}

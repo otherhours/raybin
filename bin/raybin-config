@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+repo_root=$(cd "$script_dir/.." && pwd)
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node.js 22+ is required to run raybin-config." >&2
+  exit 1
+fi
+
+exec node "$repo_root/tools/config-ui/server.mjs" "$@"

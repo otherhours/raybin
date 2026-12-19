@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Raybin Config</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="dot" aria-hidden="true"></span>
+        <div>
+          <strong>Raybin Config</strong>
+          <div id="config-dir-label" class="muted small">Loading…</div>
+        </div>
+      </div>
+      <nav aria-label="Configuration sections">
+        <button class="nav-item active" data-tab="overview">Overview &amp; Checks</button>
+        <button class="nav-item" data-tab="general">General &amp; Atlas</button>
+        <button class="nav-item" data-tab="system">System &amp; Homebrew</button>
+        <button class="nav-item" data-tab="dotfiles">Dotfiles &amp; Icons</button>
+        <button class="nav-item" data-tab="scanner">Scanner Presets</button>
+        <button class="nav-item" data-tab="media">Media, Tools &amp; Music</button>
+        <button class="nav-item" data-tab="secrets">Secrets (secrets.env)</button>
+      </nav>
+      <div class="sidebar-footer">
+        <button id="save-all" class="btn primary full" disabled>Save config.json</button>
+        <button id="run-checks" class="btn secondary full">Run Doctor Checks</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <section id="tab-overview" class="panel active">
+        <header class="panel-head">
+          <h1>Overview &amp; Setup Checks</h1>
+          <p>Manage your private local files under <code>~/.config/raybin/raycast</code> while keeping the public Raybin repo clean.</p>
+        </header>
+        <div class="card-grid">
+          <div class="card">
+            <h2>Config Files</h2>
+            <ul id="files-status" class="status-list"></ul>
+            <div class="actions">
+              <button id="init-files" class="btn secondary">Initialize Missing Files</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Doctor Checks</h2>
+            <p class="muted small">Runs <code>--check</code> across every Raybin Script Command without modifying files or printing secrets.</p>
+            <div id="doctor-results" class="doctor-results">
+              <p class="muted">Click <strong>Run Doctor Checks</strong> to validate your setup.</p>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <details>
+            <summary>Inspect raw <code>config.json</code></summary>
+            <pre id="raw-json" class="code-box"></pre>
+          </details>
+        </div>
+      </section>
+
+      <section id="tab-general" class="panel">
+        <header class="panel-head">
+          <h1>General &amp; Atlas</h1>
+          <p>Point Raybin at your local checkout and hosted/local Atlas destination.</p>
+        </header>
+        <div class="card">
+          <div class="form-grid">
+            <label>Raybin Checkout Path (<code>raybinDir</code>)
+              <input data-path="raybinDir" type="text" placeholder="~/repos/raybin">
+            </label>
+            <label>Atlas HTTPS URL (<code>atlas.url</code>)
+              <input data-path="atlas.url" type="url" placeholder="https://atlas.example.invalid">
+            </label>
+            <label>Local Atlas Launcher (<code>atlas.launcher</code>)
+              <input data-path="atlas.launcher" type="text" placeholder="~/.local/bin/atlas">
+            </label>
+            <label>Files LLM Provider (<code>files.provider</code>)
+              <select data-path="files.provider">
+                <option value="codex">codex</option>
+                <option value="claude">claude</option>
+                <option value="antigravity">antigravity</option>
+                <option value="ollama">ollama</option>
+                <option value="openai">openai</option>
+                <option value="auto">auto</option>
+              </select>
+            </label>
+            <label>Ollama Model (<code>files.ollamaModel</code>)
+              <input data-path="files.ollamaModel" type="text" placeholder="llama3.2">
+            </label>
+            <label>OpenAI API Model (<code>files.openaiModel</code>)
+              <input data-path="files.openaiModel" type="text" placeholder="gpt-4.1-mini">
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Legacy <code>atlas-url</code> file</h2>
+          <p class="muted small">Single-line fallback read by <code>open-atlas.sh</code> if <code>atlas.url</code> is empty.</p>
+          <div class="inline-row">
+            <input id="atlas-url-file" type="url" placeholder="https://atlas.example.invalid">
+            <button id="save-atlas-url" class="btn secondary">Save atlas-url</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-system" class="panel">
+        <header class="panel-head">
+          <h1>System &amp; Homebrew</h1>
+          <p>Configure SSH runner checks, AdGuard read-only stats, VPN interface detection, and background Homebrew upgrades.</p>
+        </header>
+        <div class="card">
+          <h2>Homebrew</h2>
+          <div class="form-grid">
+            <label>Homebrew Binary (<code>homebrew.brewBin</code>)
+              <input data-path="homebrew.brewBin" type="text" placeholder="/opt/homebrew/bin/brew">
+            </label>
+            <label>Log Path (<code>homebrew.logPath</code>)
+              <input data-path="homebrew.logPath" type="text" placeholder="~/Library/Logs/Raybin/homebrew.log">
+            </label>
+            <label>Notification Title (<code>homebrew.notificationTitle</code>)
+              <input data-path="homebrew.notificationTitle" type="text" placeholder="Raybin Homebrew">
+            </label>
+            <div class="checkbox-row">
+              <label class="check"><input data-path="homebrew.upgradeCasks" type="checkbox"> Also upgrade casks</label>
+              <label class="check"><input data-path="homebrew.cleanup" type="checkbox"> Also run cleanup</label>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>System Extension</h2>
+          <div class="form-grid">
+            <label>Runner SSH Alias (<code>system.runnerSshAlias</code>)
+              <input data-path="system.runnerSshAlias" type="text" placeholder="my-runner">
+            </label>
+            <label>AdGuard DB Path (<code>system.adguardDbPath</code>)
+              <input data-path="system.adguardDbPath" type="text" placeholder="~/Library/Group Containers/...">
+            </label>
+            <label>sqlite3 Binary (<code>system.sqlite3Bin</code>)
+              <input data-path="system.sqlite3Bin" type="text" placeholder="/usr/bin/sqlite3">
+            </label>
+            <label>AdGuard Window Hours (<code>system.adguardWindowHours</code>)
+              <input data-path="system.adguardWindowHours" type="number" min="1" max="168">
+            </label>
+            <label>VPN Interface Prefix (<code>system.protonInterfacePrefix</code>)
+              <input data-path="system.protonInterfacePrefix" type="text" placeholder="utun">
+            </label>
+            <label>VPN Agent Match (<code>system.protonAgentMatch</code>)
+              <input data-path="system.protonAgentMatch" type="text" placeholder="Proton">
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-dotfiles" class="panel">
+        <header class="panel-head">
+          <h1>Dotfiles &amp; App Icons</h1>
+          <p>Paths used by Cursor repair, Karabiner drift checks, and custom app icons.</p>
+        </header>
+        <div class="card">
+          <div class="form-grid">
+            <label>Dotfiles Git Root (<code>dotfiles.configDir</code>)
+              <input data-path="dotfiles.configDir" type="text" placeholder="~/.config">
+            </label>
+            <label>Cursor Source Dir (<code>dotfiles.cursorConfigDir</code>)
+              <input data-path="dotfiles.cursorConfigDir" type="text" placeholder="~/.config/cursor">
+            </label>
+            <label>Cursor User Dir (<code>dotfiles.cursorUserDir</code>)
+              <input data-path="dotfiles.cursorUserDir" type="text" placeholder="~/Library/Application Support/Cursor/User">
+            </label>
+            <label>Cursor Home Dir (<code>dotfiles.cursorHomeDir</code>)
+              <input data-path="dotfiles.cursorHomeDir" type="text" placeholder="~/.cursor">
+            </label>
+            <label>Karabiner Dir (<code>dotfiles.karabinerConfigDir</code>)
+              <input data-path="dotfiles.karabinerConfigDir" type="text" placeholder="~/.config/karabiner">
+            </label>
+            <label>Icons Dir (<code>dotfiles.iconsDir</code>)
+              <input data-path="dotfiles.iconsDir" type="text" placeholder="~/.config/raybin/raycast/icons">
+            </label>
+            <label>fileicon Binary (<code>dotfiles.fileiconBin</code>)
+              <input data-path="dotfiles.fileiconBin" type="text" placeholder="/opt/homebrew/bin/fileicon">
+            </label>
+            <label>App Search Dirs (one per line)
+              <textarea id="app-search-dirs" rows="3"></textarea>
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2><code>apps-icons.map.json</code></h2>
+            <div class="actions">
+              <button id="add-icon-row" class="btn secondary">Add Mapping</button>
+              <button id="save-icons-map" class="btn primary">Save Icons Map</button>
+            </div>
+          </div>
+          <div id="icons-map-rows" class="rows"></div>
+        </div>
+      </section>
+
+      <section id="tab-scanner" class="panel">
+        <header class="panel-head">
+          <h1>Secret Scanner</h1>
+          <p>Customize preset folders and exclusion globs in <code>scanner-presets.json</code>.</p>
+        </header>
+        <div class="card">
+          <div class="form-grid">
+            <label>Default Preset (<code>scanner.defaultPreset</code>)
+              <input data-path="scanner.defaultPreset" type="text" placeholder="repos">
+            </label>
+            <label>Max File Size MB (<code>scanner.maxFileSizeMb</code>)
+              <input data-path="scanner.maxFileSizeMb" type="number" min="1" max="100">
+            </label>
+            <label class="check"><input data-path="scanner.includeHidden" type="checkbox"> Include hidden files by default</label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2><code>scanner-presets.json</code></h2>
+            <div class="actions">
+              <button id="add-preset-row" class="btn secondary">Add Preset</button>
+              <button id="save-presets" class="btn primary">Save Presets</button>
+            </div>
+          </div>
+          <div id="preset-rows" class="rows"></div>
+          <label class="block">Exclusion Globs (one per line)
+            <textarea id="exclude-globs" rows="4"></textarea>
+          </label>
+        </div>
+      </section>
+
+      <section id="tab-media" class="panel">
+        <header class="panel-head">
+          <h1>Media, Cleanup, ChatGPT &amp; Music</h1>
+          <p>Configure download locations, local review tools, and music discovery sources.</p>
+        </header>
+        <div class="card">
+          <h2>YouTube / yt-dlp</h2>
+          <div class="form-grid">
+            <label>Download Path (<code>media.downloadPath</code>)
+              <input data-path="media.downloadPath" type="text" placeholder="/Volumes/media/YouTube">
+            </label>
+            <label>Optional SMB URL (<code>media.smbUrl</code>)
+              <input data-path="media.smbUrl" type="text" placeholder="smb://nas.example.invalid/media">
+            </label>
+            <label>Cookie Browser (<code>media.browser</code>)
+              <input data-path="media.browser" type="text" placeholder="safari">
+            </label>
+            <label>yt-dlp Path (<code>media.ytdlpPath</code>)
+              <input data-path="media.ytdlpPath" type="text" placeholder="/opt/homebrew/bin/yt-dlp">
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Desktop Cleanup &amp; ChatGPT Review</h2>
+          <div class="form-grid">
+            <label>Cleanup State Dir (<code>cleanup.homeDir</code>)
+              <input data-path="cleanup.homeDir" type="text" placeholder="~/.local/state/raybin/cleanup">
+            </label>
+            <label>Cleanup Default Folder (<code>cleanup.defaultTargetDir</code>)
+              <input data-path="cleanup.defaultTargetDir" type="text" placeholder="~/Desktop">
+            </label>
+            <label>Cleanup Port (<code>cleanup.port</code>)
+              <input data-path="cleanup.port" type="number" min="1" max="65535">
+            </label>
+            <label>ChatGPT Default Export (<code>chatgpt.defaultExportPath</code>)
+              <input data-path="chatgpt.defaultExportPath" type="text" placeholder="~/Downloads/chatgpt-export.zip">
+            </label>
+            <label>ChatGPT Output Dir (<code>chatgpt.outputDir</code>)
+              <input data-path="chatgpt.outputDir" type="text" placeholder="~/.local/state/raybin/chatgpt-review">
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Music</h2>
+          <div class="form-grid">
+            <label>State Dir (<code>music.stateDir</code>)
+              <input data-path="music.stateDir" type="text" placeholder="~/.local/state/raybin/music">
+            </label>
+            <label>Last.fm User (<code>music.lastfmUser</code>)
+              <input data-path="music.lastfmUser" type="text" placeholder="username">
+            </label>
+            <label>Discover Playlist (<code>music.discoverPlaylistName</code>)
+              <input data-path="music.discoverPlaylistName" type="text" placeholder="Raybin Discover">
+            </label>
+            <label>Flows Min Tracks (<code>music.flowsMinTracks</code>)
+              <input data-path="music.flowsMinTracks" type="number" min="1">
+            </label>
+            <label>Sources (comma-separated: <code>kexp, bandcamp, nts</code>)
+              <input id="music-sources" type="text" placeholder="kexp, bandcamp">
+            </label>
+            <label class="check"><input data-path="music.dryRunDefault" type="checkbox"> Dry-run by default</label>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-secrets" class="panel">
+        <header class="panel-head">
+          <h1>Secrets (<code>secrets.env</code>)</h1>
+          <p>Stored locally with <code>chmod 600</code>. Existing values are <strong>never</strong> sent back to this page. Prefer 1Password <code>op://</code> references.</p>
+        </header>
+        <div class="card">
+          <div id="secrets-list" class="secrets-list"></div>
+          <hr>
+          <h2>Add or update a secret</h2>
+          <div class="inline-row">
+            <input id="secret-key" type="text" placeholder="ENV_VAR_NAME">
+            <input id="secret-value" type="password" placeholder="op://Private/Item/field or value">
+            <button id="save-secret" class="btn primary">Save Secret</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
