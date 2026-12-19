@@ -18,7 +18,7 @@ default:
 
 verify-scripts:
   script:
-    - for s in scripts/*.sh; do sh -n "$s"; done
+    - for s in scripts/*.sh bin/raybin-config; do sh -n "$s"; done
     - node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=script-tests.xml tests/*.test.mjs
     - npm test --prefix tools/chatgpt
     - npm ci --no-fund --no-audit --prefix tools/cleanup

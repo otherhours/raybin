@@ -11,7 +11,7 @@ Raybin is the Otherhours repository for Raycast tools on macOS. Commands are gro
 
 Standalone Script Commands in [scripts/](scripts/) share private configuration from `~/.config/raybin/raycast/` (override with `RAYBIN_CONFIG_DIR`) via [lib/config.mjs](lib/config.mjs):
 
-- **Raybin:** [Open Atlas](scripts/open-atlas.sh), [Upgrade Homebrew Packages](scripts/upgrade-homebrew.sh), [Raybin Doctor](scripts/doctor.sh), [Update Raybin](scripts/update-raybin.sh)
+- **Raybin:** [Configure Raybin](scripts/configure-raybin.sh) (or `bin/raybin-config`), [Open Atlas](scripts/open-atlas.sh), [Upgrade Homebrew Packages](scripts/upgrade-homebrew.sh), [Raybin Doctor](scripts/doctor.sh), [Update Raybin](scripts/update-raybin.sh)
 - **System:** [Cursor Settings](scripts/repair-cursor.sh), [Karabiner Drift](scripts/karabiner-drift.sh), [Apply App Icons](scripts/apply-app-icons.sh)
 - **Security:** [Scan Secrets](scripts/scan-secrets.sh) (preset dropdown backed by [tools/scanner](tools/scanner/))
 - **Media:** [Download Video](scripts/download-video.sh), [Download Watch Later](scripts/download-watch-later.sh) (backed by [tools/youtube-dl](tools/youtube-dl/)), [Music Tools](scripts/music.sh) (backed by [tools/music](tools/music/))
@@ -101,7 +101,7 @@ This repository is public and contains no personal paths, hostnames, secrets, or
 - `scanner-presets.json` and `apps-icons.map.json` for directory presets and icon mappings.
 - `secrets.env` (`chmod 600`, untracked) or 1Password `op://` references for credentials (`LASTFM_API_KEY`, `SPOTIFY_*`, optional `OPENAI_API_KEY`).
 
-Run `scripts/doctor.sh` (or `node lib/config.mjs check`) to validate your local setup without mutating files or printing secrets.
+Run `bin/raybin-config` (or **Configure Raybin** in Raycast) to open a local guided web UI for editing these files, or run `scripts/doctor.sh` (or `node lib/config.mjs check`) to validate your local setup without mutating files or printing secrets.
 
 ## Clean up Raycast search
 
