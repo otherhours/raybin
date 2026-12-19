@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Desktop Cleanup · Raybin</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Raybin Desktop Cleanup">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 6V4h10v2M8 9h16l2 17H6L8 9Zm4 6 4 3-4 3m7 0h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <strong>raybin</strong><span class="brand-divider">/</span><span>Desktop Cleanup</span>
+    </a>
+    <span class="session-status"><i></i> A little room to breathe</span>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <section class="intro"><span class="eyebrow">MAKE SOME SPACE</span><h1>Keep the<br>good stuff.</h1><p>A second look at the images<br>on your desktop.</p></section>
+      <section class="folder-section">
+        <label class="field-label" for="folder">YOUR FOLDER</label>
+        <div class="folder-input"><input id="folder" spellcheck="false" aria-label="Folder path"><button id="browse" class="icon-button" title="Choose folder" aria-label="Choose folder">···</button></div>
+        <label class="check-label"><input id="recursive" type="checkbox"> Include subfolders</label>
+        <button id="scan" class="button primary full">Scan images <span aria-hidden="true">↗</span></button>
+        <p class="field-note">Scanning leaves every file in place.</p>
+      </section>
+      <section class="preferences-section">
+        <label class="field-label" for="instructions">WHAT MATTERS TO YOU?</label>
+        <textarea id="instructions" maxlength="8000" rows="6" placeholder="Keep personal photos, receipts, and design references. Flag duplicate images and throwaway screenshots."></textarea>
+        <button id="analyze" class="button secondary full" disabled><span aria-hidden="true">✧</span> Get AI suggestions</button>
+        <button id="cancel" class="button subtle full" hidden>Stop analysis</button>
+        <p id="ai-note" class="field-note">Uses your Codex sign-in. Image previews are sent for analysis.</p>
+        <div class="learning-summary"><strong id="learning-status">Learning from your choices</strong><p id="learning-count" class="field-note"></p><button id="review-learning" class="text-button">Review saved choices</button></div>
+      </section>
+      <div class="sidebar-bottom"><span class="tiny-lantern">✧</span><p>You make the final call.<br>Nothing moves on a suggestion alone.</p></div>
+    </aside>
+    <main>
+      <div class="main-heading"><div><span class="eyebrow">A FRESH LOOK</span><h2>Your images<span id="image-count" class="count">0</span></h2></div><button id="undo" class="button subtle" hidden>↶ Undo last cleanup</button></div>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="progress" class="progress-panel" hidden><div><span id="progress-label"></span><span id="progress-count"></span></div><progress id="progress-bar" max="1" value="0"></progress></div>
+      <div class="toolbar">
+        <nav id="filters" class="filters" aria-label="Filter images">
+          <button data-filter="all" class="active" aria-pressed="true">All</button><button data-filter="keep" aria-pressed="false">Keep</button><button data-filter="trash" aria-pressed="false">Trash</button><button data-filter="unsure" aria-pressed="false">Unsure</button><button data-filter="duplicates" aria-pressed="false">Duplicates</button><button data-filter="moved" aria-pressed="false">Moved</button>
+        </nav>
+        <input id="search" type="search" placeholder="Find an image…" aria-label="Search images">
+      </div>
+      <div class="list-actions"><div><button id="select-shown" class="text-button" disabled>Select shown</button><span id="shown-count"></span></div><button id="accept-suggestions" class="text-button" disabled>Use shown suggestions</button></div>
+      <div id="selection" class="selection" hidden><strong id="selection-count"></strong><div><button data-choice="keep">Keep</button><button data-choice="trash">Trash</button><button data-choice="unsure">Unsure</button><button id="clear-selection" aria-label="Clear selection">×</button></div></div>
+      <section id="gallery" class="gallery" aria-label="Image review"></section>
+      <section id="empty" class="empty-state"><div class="empty-art" aria-hidden="true"><div class="paper back"></div><div class="paper front"><svg viewBox="0 0 100 75"><circle cx="70" cy="22" r="8"/><path d="M8 62 36 29l22 25 13-15 23 23"/></svg></div><span>✧</span></div><h3>A clearer desktop starts here.</h3><p>Choose your folder and scan your images.<br>Then decide what deserves to stay.</p></section>
+      <div id="warnings" class="warnings"></div>
+    </main>
+  </div>
+  <footer class="cleanup-bar"><div><span class="trash-glyph" aria-hidden="true">⌫</span><div><strong id="trash-summary">Nothing marked for Trash</strong><p id="trash-detail">Your choices will appear here.</p></div></div><button id="review-trash" class="button danger" disabled>Review cleanup <span aria-hidden="true">→</span></button></footer>
+  <dialog id="trash-dialog" class="confirm-dialog"><form method="dialog"><button class="close-dialog" aria-label="Close">×</button></form><span class="eyebrow">ONE LAST LOOK</span><h2>Ready to let these go?</h2><p id="confirm-description"></p><ul id="confirm-list"></ul><p class="field-note">Files move to macOS Trash. You can undo this cleanup here while they remain in Trash.</p><div class="dialog-actions"><button id="cancel-trash" class="button subtle">Keep reviewing</button><button id="confirm-trash" class="button danger">Move to Trash</button></div></dialog>
+  <dialog id="image-dialog" class="image-dialog" aria-labelledby="detail-name"><div class="image-top"><span id="detail-name"></span><form method="dialog"><button class="close-dialog" aria-label="Close image">×</button></form></div><div class="image-review"><img id="detail-image" alt=""><aside id="detail-explanation" class="explanation"></aside></div><div class="image-bottom"><button id="previous-image" class="button subtle" aria-label="Previous image">←</button><div><button data-detail-choice="keep" class="button subtle">Keep <kbd>K</kbd></button><button data-detail-choice="trash" class="button subtle">Trash <kbd>T</kbd></button><button data-detail-choice="unsure" class="button subtle">Unsure <kbd>U</kbd></button></div><button id="next-image" class="button subtle" aria-label="Next image">→</button></div></dialog>
+  <dialog id="note-dialog" class="confirm-dialog" aria-labelledby="note-title"><form method="dialog"><button class="close-dialog" aria-label="Close note">×</button></form><span class="eyebrow">TEACH RAYBIN</span><h2 id="note-title">What made you choose?</h2><p id="note-image"></p><label class="field-label" for="decision-note">OPTIONAL CONTEXT FOR NEXT TIME</label><textarea id="decision-note" maxlength="500" rows="4" placeholder="For example: keep these color studies for my current project."></textarea><p class="field-note">A short note helps more than a label alone. Saved notes are included when you ask for future AI suggestions.</p><div class="dialog-actions"><button id="save-note" class="button primary">Save context</button></div></dialog>
+  <dialog id="learning-dialog" class="confirm-dialog learning-dialog" aria-labelledby="learning-title"><form method="dialog"><button class="close-dialog" aria-label="Close saved choices">×</button></form><span class="eyebrow">A LITTLE MORE YOU</span><h2 id="learning-title">Learning your preferences.</h2><label class="check-label"><input id="learning-enabled" type="checkbox"> Learn from my review choices</label><p class="field-note">Your choices and optional notes stay here between reviews. When you ask for AI suggestions, a small set of saved examples helps guide them. The underlying AI model is not retrained.</p><p class="field-note">Choices on analyzed images help with similar images. Choices made before analysis help recognize the same image. Bulk-accepting AI suggestions adds no feedback.</p><p id="learning-detail"></p><div id="learning-examples"></div><button id="forget-learning" class="text-button">Forget saved choices</button><div id="forget-confirm" class="forget-confirm" hidden><p>Forget all saved feedback? Your current review choices stay in place.</p><button id="confirm-forget" class="button danger">Forget feedback</button><button id="cancel-forget" class="button subtle">Cancel</button></div></dialog>
+</body>
+</html>

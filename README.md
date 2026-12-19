@@ -5,10 +5,19 @@ Raybin is the Otherhours repository for Raycast tools on macOS. Commands are gro
 | Area | Commands | Package |
 | --- | --- | --- |
 | Files | **Rename Files**, **Organize Folder**, and **Summarize Selected Files** use your selected LLM provider. | [Files](extensions/files/) |
-| System | **Runner Status** checks a runner over SSH. **Runner Menu Bar** optionally refreshes its status every ten minutes. | [System](extensions/system/) |
+| System | **Runner Status**, **Runner Menu Bar**, **AdGuard Stats**, **Proton VPN Status**, and **Brew Status**. | [System](extensions/system/) |
+| Music | **Discover Music**, **Favorite Flows**, and **Hidden Tracks** (feeds from KEXP, Bandcamp Daily, and NTS). | [Music](extensions/music/) |
 | Workflows | Reserved for the first named routine that coordinates multiple steps. Create its folder and package when that routine exists. | — |
 
-Standalone Script Commands include [Upgrade Homebrew Packages](scripts/upgrade-homebrew.sh) and [Open Atlas](scripts/open-atlas.sh).
+Standalone Script Commands in [scripts/](scripts/) share private configuration from `~/.config/raybin/raycast/` (override with `RAYBIN_CONFIG_DIR`) via [lib/config.mjs](lib/config.mjs):
+
+- **Raybin:** [Open Atlas](scripts/open-atlas.sh), [Upgrade Homebrew Packages](scripts/upgrade-homebrew.sh), [Raybin Doctor](scripts/doctor.sh), [Update Raybin](scripts/update-raybin.sh)
+- **System:** [Cursor Settings](scripts/repair-cursor.sh), [Karabiner Drift](scripts/karabiner-drift.sh), [Apply App Icons](scripts/apply-app-icons.sh)
+- **Security:** [Scan Secrets](scripts/scan-secrets.sh) (preset dropdown backed by [tools/scanner](tools/scanner/))
+- **Media:** [Download Video](scripts/download-video.sh), [Download Watch Later](scripts/download-watch-later.sh) (backed by [tools/youtube-dl](tools/youtube-dl/)), [Music Tools](scripts/music.sh) (backed by [tools/music](tools/music/))
+- **Tools:** [Desktop Cleanup](scripts/desktop-cleanup.sh) (backed by [tools/cleanup](tools/cleanup/)), [Review ChatGPT Export](scripts/review-chatgpt.sh) (backed by [tools/chatgpt](tools/chatgpt/))
+
+All Script Commands support `--check` for non-mutating validation. Mutating commands default to safe check/dry-run modes.
 
 ## Install Files or System
 
@@ -82,10 +91,17 @@ Raybin requests a macOS notification on success or failure. To watch progress or
 
 ### Open Atlas
 
-Configure either destination.
+Configure `atlas.url` (HTTPS) or `atlas.launcher` in `~/.config/raybin/raycast/config.json`, or put your HTTPS URL on one line in `~/.config/raybin/raycast/atlas-url`. Exported `ATLAS_URL` and `ATLAS_LAUNCHER` take precedence, and `~/.local/bin/atlas` is used as a generic local fallback.
 
-- **Hosted Atlas.** Put your full HTTPS URL on one line in `~/.config/otherhours/atlas-url`. An exported `ATLAS_URL` takes precedence when available to Raycast.
-- **Local Atlas.** Install the configured Atlas launcher at `~/.local/bin/atlas`, keep an Infra checkout with `~/repos/infra/bin/atlas`, or supply its executable path in `ATLAS_LAUNCHER`. If these are absent, the script also recognizes the older Wick checkout's Atlas launcher.
+### Private configuration (`~/.config/raybin/raycast/`)
+
+This repository is public and contains no personal paths, hostnames, secrets, or vendor team IDs. Put machine-specific settings in `~/.config/raybin/raycast/`:
+
+- `config.json` (`schemaVersion: 1`) for non-secret settings (`atlas`, `homebrew`, `system`, `dotfiles`, `scanner`, `media`, `cleanup`, `chatgpt`, `music`, `files`).
+- `scanner-presets.json` and `apps-icons.map.json` for directory presets and icon mappings.
+- `secrets.env` (`chmod 600`, untracked) or 1Password `op://` references for credentials (`LASTFM_API_KEY`, `SPOTIFY_*`, optional `OPENAI_API_KEY`).
+
+Run `scripts/doctor.sh` (or `node lib/config.mjs check`) to validate your local setup without mutating files or printing secrets.
 
 ## Clean up Raycast search
 

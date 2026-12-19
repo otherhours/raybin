@@ -2,9 +2,9 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "raytchet-system",
   "title": "System",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Inspect machines and services from Raycast.",
+  "description": "Inspect machines, VPN tunnels, AdGuard statistics, and Homebrew packages from Raycast.",
   "icon": "system.png",
   "author": "otherhours",
   "categories": [
@@ -28,13 +28,69 @@
       "mode": "menu-bar",
       "interval": "10m",
       "disabledByDefault": true
+    },
+    {
+      "name": "adguard-stats",
+      "title": "AdGuard Stats",
+      "description": "Read hourly and lifetime AdGuard statistics read-only",
+      "mode": "view"
+    },
+    {
+      "name": "proton-status",
+      "title": "Proton VPN Status",
+      "description": "Inspect active VPN tunnel interface and byte counters",
+      "mode": "view"
+    },
+    {
+      "name": "brew-status",
+      "title": "Brew Status",
+      "description": "List outdated Homebrew formulae and casks",
+      "mode": "view"
     }
   ],
   "preferences": [
     {
       "name": "runnerHost",
       "title": "Runner SSH Alias",
-      "description": "Alias in your SSH config for a Debian or Ubuntu GitLab runner",
+      "description": "Alias in your SSH config (falls back to system.runnerSshAlias in config.json)",
+      "type": "textfield",
+      "required": false
+    },
+    {
+      "name": "adguardDbPath",
+      "title": "AdGuard DB Path",
+      "description": "Path to adguard.db (falls back to system.adguardDbPath in config.json)",
+      "type": "textfield",
+      "required": false
+    },
+    {
+      "name": "adguardWindowHours",
+      "title": "AdGuard Window (Hours)",
+      "description": "Number of recent hourly rows to display (default 24)",
+      "type": "textfield",
+      "default": "24",
+      "required": false
+    },
+    {
+      "name": "protonInterfacePrefix",
+      "title": "VPN Interface Prefix",
+      "description": "Fallback tunnel prefix (default utun; falls back to system.protonInterfacePrefix)",
+      "type": "textfield",
+      "default": "utun",
+      "required": false
+    },
+    {
+      "name": "protonAgentMatch",
+      "title": "VPN Agent Match",
+      "description": "Substring to match in ifconfig -v output (default Proton)",
+      "type": "textfield",
+      "default": "Proton",
+      "required": false
+    },
+    {
+      "name": "brewBin",
+      "title": "Homebrew Binary",
+      "description": "Path to brew (falls back to homebrew.brewBin in config.json)",
       "type": "textfield",
       "required": false
     }

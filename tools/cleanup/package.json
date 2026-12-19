@@ -1,0 +1,11 @@
+{
+  "name": "raybin-desktop-cleanup",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "cleanup": "node cleanup.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": { "@modelcontextprotocol/sdk": "1.32.1" }
+}

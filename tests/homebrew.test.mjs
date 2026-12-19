@@ -50,7 +50,7 @@ test("hands a one-shot job to launchd without running brew in Raycast", {
   assert.equal(job.RunAtLoad, true);
   assert.equal(job.LaunchOnlyOnce, true);
   assert.deepEqual(job.ProgramArguments, [
-    "/bin/sh", script, "--run", brew, join(home, "Library/Logs/Raybin/homebrew.log"),
+    "/bin/sh", script, "--run", brew, join(home, "Library/Logs/Raybin/homebrew.log"), "Raybin", "false", "false",
   ]);
   assert.throws(() => read("calls"), { code: "ENOENT" });
   assert.match(run([], { STATE: "running" }).stdout, /already running/);

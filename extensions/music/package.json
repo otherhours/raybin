@@ -1,0 +1,88 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "raybin-music",
+  "title": "Music",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Discover new tracks, group favorite flows, and manage hidden tracks from Raycast.",
+  "icon": "music.png",
+  "author": "otherhours",
+  "categories": [
+    "Media",
+    "Productivity"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "commands": [
+    {
+      "name": "discover",
+      "title": "Discover Music",
+      "description": "Preview discovery feeds from KEXP, Bandcamp Daily, and NTS",
+      "mode": "view"
+    },
+    {
+      "name": "flows",
+      "title": "Favorite Flows",
+      "description": "Group saved tracks into genre playlists",
+      "mode": "view"
+    },
+    {
+      "name": "hidden-tracks",
+      "title": "Hidden Tracks",
+      "description": "Review or restore tracks hidden from Discover playlists",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "lastfmUser",
+      "title": "Last.fm Username",
+      "description": "Optional override (falls back to music.lastfmUser in config.json)",
+      "type": "textfield",
+      "required": false
+    },
+    {
+      "name": "discoverPlaylistName",
+      "title": "Discover Playlist Name",
+      "description": "Target playlist name (falls back to music.discoverPlaylistName)",
+      "type": "textfield",
+      "default": "Raybin Discover",
+      "required": false
+    },
+    {
+      "name": "flowsMinTracks",
+      "title": "Flows Minimum Tracks",
+      "description": "Minimum tracks required to create a genre flow playlist",
+      "type": "textfield",
+      "default": "8",
+      "required": false
+    },
+    {
+      "name": "stateDir",
+      "title": "Music State Directory",
+      "description": "Local directory for hidden-tracks.json and tokens.json (falls back to music.stateDir)",
+      "type": "textfield",
+      "required": false
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist -o dist",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.*",
+    "bundle": "ray bundle -o raybin-music.rayext"
+  },
+  "dependencies": {
+    "@raycast/api": "2.15.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "tsx": "^4.22.4",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.22.2"
+  }
+}

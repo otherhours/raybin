@@ -1,10 +1,13 @@
 import { environment, getPreferenceValues } from "@raycast/api";
 import { useEffect, useState } from "react";
+import { resolveSetting } from "./config";
 import { readRunner } from "./runner";
 
 export function useRunner() {
-  const host =
-    getPreferenceValues<{ runnerHost?: string }>().runnerHost?.trim() || "";
+  const host = resolveSetting(
+    getPreferenceValues<{ runnerHost?: string }>().runnerHost,
+    "system.runnerSshAlias",
+  );
   const [report, setReport] =
     useState<Awaited<ReturnType<typeof readRunner>>>();
   const [error, setError] = useState("");

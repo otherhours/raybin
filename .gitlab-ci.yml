@@ -18,9 +18,11 @@ default:
 
 verify-scripts:
   script:
-    - sh -n scripts/open-atlas.sh
-    - sh -n scripts/upgrade-homebrew.sh
+    - for s in scripts/*.sh; do sh -n "$s"; done
     - node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=script-tests.xml tests/*.test.mjs
+    - npm test --prefix tools/chatgpt
+    - npm ci --no-fund --no-audit --prefix tools/cleanup
+    - npm test --prefix tools/cleanup
   artifacts:
     expire_in: 1 week
     reports:
@@ -29,7 +31,7 @@ verify-scripts:
 verify-extension:
   parallel:
     matrix:
-      - EXTENSION: [files, system]
+      - EXTENSION: [files, system, music]
   script:
     - cd "extensions/$EXTENSION"
     - if [ "$EXTENSION" = system ]; then sh -n assets/runner-report.sh; fi
