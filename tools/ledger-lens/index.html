@@ -1,0 +1,2334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none';">
+<title>Ledger Lens — Offline Financial CSV Visualizer</title>
+<style>
+  :root {
+    --bg: #f7f6f2;
+    --surface: #ffffff;
+    --surface-2: #f1efe9;
+    --border: #e3dfd7;
+    --border-strong: #cfc9be;
+    --ink: #1b1917;
+    --ink-2: #4a463f;
+    --muted: #767168;
+    --accent: #225c53;
+    --accent-hover: #1b4a42;
+    --accent-soft: #e6efed;
+    --income: #2c7166;
+    --income-muted: #c4dad5;
+    --expense: #b85d33;
+    --expense-muted: #e6cfc3;
+    --warm: #9f521a;
+    --warm-soft: #f7eae0;
+    --danger: #9e2a2b;
+    --danger-soft: #f7e4e4;
+    --grid: #ebe7df;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  [data-theme="dark"] {
+    --bg: #111315;
+    --surface: #181b1f;
+    --surface-2: #20242a;
+    --border: #2a2f37;
+    --border-strong: #3b424d;
+    --ink: #eceae5;
+    --ink-2: #c1beb7;
+    --muted: #8b919b;
+    --accent: #52b2a4;
+    --accent-hover: #69c2b5;
+    --accent-soft: #1a2d2b;
+    --income: #4aa89a;
+    --income-muted: #24403d;
+    --expense: #d98259;
+    --expense-muted: #4a3126;
+    --warm: #e09359;
+    --warm-soft: #312319;
+    --danger: #e06c6e;
+    --danger-soft: #331c1d;
+    --grid: #23272e;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .shell {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 20px 64px;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 22px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .brand h1 {
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    margin: 0;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.01em;
+  }
+  .file-meta {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Buttons & Inputs */
+  button, select, input[type="text"], input[type="search"] {
+    font-family: var(--font);
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--ink);
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-weight: 500;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  [data-theme="dark"] .btn-primary { color: #0b1615; }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-sm { padding: 4px 9px; font-size: 12px; }
+  .icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
+
+  select, input[type="text"], input[type="search"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    outline: none;
+  }
+  select:focus, input[type="text"]:focus, input[type="search"]:focus { border-color: var(--accent); }
+
+  /* Landing */
+  .landing {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 58px 24px;
+    border: 1.5px dashed var(--border-strong);
+    border-radius: 14px;
+    background: var(--surface);
+    text-align: center;
+    margin-top: 28px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .landing.drag-over { border-color: var(--accent); background: var(--accent-soft); }
+  .landing h2 {
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    margin: 0 0 8px;
+  }
+  .landing p {
+    color: var(--muted);
+    font-size: 14px;
+    max-width: 520px;
+    margin: 0 0 22px;
+  }
+  .landing-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .landing-notes {
+    margin-top: 28px;
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Drag banner */
+  .drag-banner {
+    position: fixed;
+    inset: 16px;
+    border: 2px dashed var(--accent);
+    background: rgba(34, 92, 83, 0.08);
+    backdrop-filter: blur(2px);
+    border-radius: 14px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    pointer-events: none;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .drag-banner.show { display: flex; }
+
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+  }
+  .segmented button {
+    border: none;
+    background: transparent;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .segmented button.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+    cursor: pointer;
+    user-select: none;
+  }
+  .chip input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+  .filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--warm-soft);
+    color: var(--warm);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .filter-pill button {
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+  }
+
+  /* Column mapper */
+  .mapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    display: none;
+  }
+  .mapper.open { display: block; }
+  .mapper-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .mapper label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* KPI Grid */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 940px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .kpis { grid-template-columns: 1fr; } }
+
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .kpi-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .kpi-value {
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+  .kpi-value.pos { color: var(--income); }
+  .kpi-value.neg { color: var(--expense); }
+  .kpi-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Insights bar */
+  .insights {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .insights strong { color: var(--ink); font-weight: 600; }
+
+  /* Cards & Charts */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .card-title { font-size: 14px; font-weight: 600; margin: 0; }
+  .card-sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+
+  .legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    margin-right: 4px;
+    vertical-align: -1px;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 16px;
+  }
+  @media (max-width: 880px) { .two-col { grid-template-columns: 1fr; } }
+
+  .chart-wrap { position: relative; width: 100%; overflow: hidden; }
+  .chart-wrap svg { display: block; width: 100%; height: auto; }
+  .bar-rect { cursor: pointer; transition: opacity 0.12s; }
+  .bar-rect:hover { opacity: 0.8; }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    z-index: 200;
+    pointer-events: none;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 12px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    line-height: 1.45;
+    max-width: 280px;
+    opacity: 0;
+    transition: opacity 0.08s;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip .tt-title { font-weight: 600; margin-bottom: 3px; }
+  .tooltip .tt-row { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; opacity: 0.92; }
+
+  /* Horizontal bar list */
+  .hbar-list { display: flex; flex-direction: column; gap: 10px; }
+  .hbar-item {
+    border-radius: 6px;
+    padding: 3px 4px;
+    margin: -3px -4px;
+    transition: background 0.1s;
+  }
+  .hbar-item.clickable { cursor: pointer; }
+  .hbar-item.clickable:hover { background: var(--surface-2); }
+  .hbar-item.active { background: var(--accent-soft); }
+  .hbar-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    margin-bottom: 4px;
+  }
+  .hbar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 500; }
+  .hbar-val { font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+  .hbar-track { height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+  .hbar-fill { height: 100%; border-radius: 999px; }
+
+  /* Table */
+  .table-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .table-controls input[type="search"] { width: 220px; }
+  .table-wrap { overflow-x: auto; margin: 0 -20px; padding: 0 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-strong);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  th:hover { color: var(--ink); }
+  th.r, td.r { text-align: right; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--surface-2); }
+  .cell-title {
+    max-width: 440px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .cell-title.expanded { white-space: normal; word-break: break-word; }
+  .amt-pos { color: var(--income); }
+  .amt-exp { color: var(--ink); }
+  .cell-muted { color: var(--muted); }
+  .tag-pill {
+    display: inline-block;
+    font-size: 11.5px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .tag-pill.transfer { color: var(--muted); font-style: italic; }
+  .tag-pill.pending { background: var(--warm-soft); color: var(--warm); }
+  .table-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.42);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 150;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    max-width: 540px;
+    width: 100%;
+    padding: 20px 22px;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.25);
+  }
+  .modal h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+  .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+  .export-option {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .export-option:hover { background: var(--surface-2); }
+  .export-option.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .export-option input { margin-top: 3px; accent-color: var(--accent); }
+  .export-option strong { display: block; font-size: 13px; margin-bottom: 2px; }
+  .export-option span { display: block; font-size: 12px; color: var(--muted); }
+  .modal-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .dropped-note {
+    font-size: 11.5px;
+    color: var(--muted);
+    background: var(--surface-2);
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    margin-top: 10px;
+    line-height: 1.45;
+  }
+
+  .hidden { display: none !important; }
+  .empty-inline { font-size: 13px; color: var(--muted); padding: 20px 0; text-align: center; }
+  .error-box {
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 14px;
+  }
+</style>
+</head>
+<body>
+<div class="drag-banner" id="dragBanner">Drop financial CSV to inspect locally</div>
+<div class="tooltip" id="tooltip"></div>
+
+<div class="shell">
+  <header>
+    <div>
+      <div class="brand">
+        <h1>Ledger Lens</h1>
+        <span class="badge">Offline · Financial CSV</span>
+      </div>
+      <div class="file-meta" id="fileMeta">Drop any bank, card, or ledger CSV to inspect cash flow, trends, or export a clean copy.</div>
+    </div>
+    <div class="header-actions">
+      <input type="file" id="fileInput" accept=".csv,text/csv,.tsv,.txt" hidden>
+      <button class="btn" id="openBtn" type="button">Open CSV</button>
+      <button class="btn hidden" id="mapBtn" type="button">Columns</button>
+      <button class="btn hidden" id="exportBtn" type="button">Export clean CSV</button>
+      <button class="btn icon-btn" id="themeBtn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
+    </div>
+  </header>
+
+  <div id="errorBox" class="error-box hidden"></div>
+
+  <!-- Landing -->
+  <section class="landing" id="landing">
+    <h2>Inspect your numbers, close the tab.</h2>
+    <p>Drop a CSV export from any bank, credit card, or budgeting app onto this page. Everything runs in memory inside your browser—zero servers, zero uploads, zero dependencies.</p>
+    <div class="landing-actions">
+      <button class="btn btn-primary" id="landingOpenBtn" type="button">Choose CSV file</button>
+      <button class="btn" id="sampleBtn" type="button">Load sample ledger</button>
+    </div>
+    <div class="landing-notes">
+      <span>✓ Single <span class="mono">Amount</span> or split <span class="mono">Debit / Credit</span></span>
+      <span>✓ Cash flow, categories, accounts &amp; trends</span>
+      <span>✓ Redacted / anonymized CSV export</span>
+    </div>
+  </section>
+
+  <!-- Dashboard -->
+  <main id="dashboard" class="hidden">
+    <div class="mapper" id="mapper">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong style="font-size:13px;">Column mapping &amp; format</strong>
+        <span style="font-size:12px;color:var(--muted);">Override if your export uses custom header names.</span>
+      </div>
+      <div class="mapper-grid">
+        <label>Date <select id="mapDate"></select></label>
+        <label>Amount (single) <select id="mapAmount"></select></label>
+        <label>Debit (split) <select id="mapDebit"></select></label>
+        <label>Credit (split) <select id="mapCredit"></select></label>
+        <label>Description / Payee <select id="mapTitle"></select></label>
+        <label>Category <select id="mapCategory"></select></label>
+        <label>Account <select id="mapAccount"></select></label>
+        <label>Type / Status <select id="mapStatus"></select></label>
+        <label>Currency
+          <select id="currencySel">
+            <option value="$">USD ($)</option>
+            <option value="€">EUR (€)</option>
+            <option value="£">GBP (£)</option>
+            <option value="¥">JPY (¥)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <div class="segmented" id="granularitySeg" role="group" aria-label="Time granularity">
+          <button type="button" data-g="month">Month</button>
+          <button type="button" data-g="quarter">Quarter</button>
+          <button type="button" data-g="year">Year</button>
+        </div>
+
+        <select id="flowMode" title="Filter or view cash flow direction">
+          <option value="cashflow">View: Cash flow</option>
+          <option value="expenses">View: Expenses</option>
+          <option value="income">View: Income</option>
+          <option value="raw">View: Raw signed</option>
+        </select>
+
+        <label class="chip hidden" id="transferChip" title="Exclude internal transfers and credit card payments">
+          <input type="checkbox" id="excludeTransfers"> Exclude transfers
+        </label>
+        <label class="chip hidden" id="pendingChip" title="Exclude pending transactions">
+          <input type="checkbox" id="excludePending" checked> Exclude pending
+        </label>
+        <label class="chip hidden" id="zeroChip" title="Exclude $0.00 rows">
+          <input type="checkbox" id="excludeZero" checked> Exclude $0
+        </label>
+      </div>
+
+      <div class="toolbar-group">
+        <label class="chip active" id="trendChip">
+          <input type="checkbox" id="showTrend" checked> Trend
+        </label>
+        <label class="chip" id="privacyChip" title="Mask descriptions/accounts and jitter amounts for screenshots">
+          <input type="checkbox" id="privacyMask"> Privacy mask
+        </label>
+        <span id="activeFilters"></span>
+      </div>
+    </div>
+
+    <section class="kpis" id="kpis"></section>
+    <section class="insights" id="insights"></section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title" id="mainChartTitle">Cash flow by month</h2>
+          <p class="card-sub">Click any period to filter the dashboard. Click again to clear.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div class="legend" id="mainLegend"></div>
+          <div class="segmented" id="metricSeg">
+            <button type="button" data-m="sum" class="active">Amount</button>
+            <button type="button" data-m="count">Count</button>
+            <button type="button" data-m="avg">Average</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart-wrap" id="mainChart"></div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="cumTitle">Cumulative cash flow</h2>
+            <p class="card-sub" id="cumSub">Running total over the filtered range.</p>
+          </div>
+        </div>
+        <div class="chart-wrap" id="cumChart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="sideTitle">Breakdown</h2>
+            <p class="card-sub" id="sideSub">Click a row to filter when applicable.</p>
+          </div>
+          <div class="segmented" id="sideSeg">
+            <button type="button" data-s="categories" id="sideCatBtn" class="hidden">Categories</button>
+            <button type="button" data-s="accounts" id="sideAcctBtn" class="hidden">Accounts</button>
+            <button type="button" data-s="merchants">Payees</button>
+            <button type="button" data-s="buckets">Sizes</button>
+          </div>
+        </div>
+        <div id="sideBody"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Transactions</h2>
+          <p class="card-sub">Click a column header to sort, or click a long description to expand it.</p>
+        </div>
+        <div class="table-controls">
+          <input type="search" id="searchInput" placeholder="Search payee, category, account...">
+          <select id="pageSize">
+            <option value="50">50 rows</option>
+            <option value="100">100 rows</option>
+            <option value="500">500 rows</option>
+            <option value="all">All</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr id="tableHead"></tr></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="table-footer">
+        <span id="tableInfo"></span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" id="prevPage" type="button">Prev</button>
+          <button class="btn btn-sm" id="nextPage" type="button">Next</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Export Clean CSV Modal -->
+<div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+  <div class="modal">
+    <h3 id="exportTitle">Export clean CSV</h3>
+    <p>Generated locally in your browser. Normalizes dates to <span class="mono">YYYY-MM-DD</span>, unifies amounts (signed cash flow), and drops sensitive metadata columns.</p>
+
+    <label class="export-option selected" data-mode="trend">
+      <input type="radio" name="exportMode" value="trend" checked>
+      <div>
+        <strong>Per-transaction trend data (no descriptions)</strong>
+        <span>Exports exact Date, Amount, and redacted Category per row—drops descriptions, accounts, and IDs. Individual rare date/amount pairs may still be recognizable.</span>
+      </div>
+    </label>
+
+    <label class="export-option" data-mode="scrub">
+      <input type="radio" name="exportMode" value="scrub">
+      <div>
+        <strong>Redacted text</strong>
+        <span>Keeps descriptions, categories, and accounts while regex-masking emails, phones, SSN/EIN, card/account digit runs, <span class="mono">#1234</span> IDs, short account tails, and P2P memo prefixes. <strong>Note:</strong> arbitrary names and street addresses are not automatically redacted.</span>
+      </div>
+    </label>
+
+    <label class="export-option" data-mode="dummy">
+      <input type="radio" name="exportMode" value="dummy">
+      <div>
+        <strong>Anonymized dummy data</strong>
+        <span>Replaces descriptions, categories, and accounts with fresh per-export sequential aliases (<span class="mono">Payee_001</span>, <span class="mono">Cat_01</span>, <span class="mono">Acct_01</span>) and random ±25% amount jitter. Exact dates are preserved.</span>
+      </div>
+    </label>
+
+    <label class="chip" style="margin-top:6px;">
+      <input type="checkbox" id="exportFiltered" checked> Apply current filters (transfers, pending, period, category, search)
+    </label>
+
+    <div class="dropped-note" id="droppedNote"></div>
+
+    <div class="modal-foot">
+      <span id="exportCount" style="font-size:12px;color:var(--muted);"></span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="closeExport" type="button">Cancel</button>
+        <button class="btn btn-primary" id="doExport" type="button">Download CSV</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------------- Theme ----------------
+  const themeBtn = document.getElementById('themeBtn');
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('ledger-lens-theme', t); } catch (_) {}
+  }
+  try {
+    const saved = localStorage.getItem('ledger-lens-theme');
+    if (saved === 'dark' || saved === 'light') applyTheme(saved);
+    else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) applyTheme('dark');
+  } catch (_) {}
+  themeBtn.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(cur);
+    if (state.rawRows.length) renderAll();
+  });
+
+  // ---------------- Constants ----------------
+  const DROP_PII_COLS = new Set([
+    'account number', 'acct number', 'card number', 'card no', 'routing number',
+    'ssn', 'tax id', 'iban', 'swift', 'bic', 'reference', 'reference number', 'ref',
+    'check number', 'check no', 'transaction id', 'trans id', 'tx id', 'original id',
+    'order id', 'balance', 'running balance', 'address', 'billing address',
+    'shipping address', 'place', 'location', 'email', 'phone', 'birthday',
+    'original statement', 'memo', 'notes', 'created', 'updated', 'hidden'
+  ]);
+  const PII_PATTERNS = [
+    [/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g, '[EMAIL]'],
+    [/\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/g, '[PHONE]'],
+    [/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]'],
+    [/\b\d{2}-\d{7}\b/g, '[EIN]'],
+    [/\b\d(?:[ -]?\d){7,18}\b/g, '[NUM]'],
+    [/#\d{3,}/g, '#[ID]'],
+    [/\b((?:ending|acct|account|card)\s*(?:in\s*)?#?)\d{4,7}\b/gi, '$1[TAIL]'],
+    [/\b((?:zelle|venmo|paypal|cash\s*app)\s+(?:to|from)\s+)[A-Za-z][A-Za-z'’-]+(?:\s+[A-Za-z][A-Za-z'’-]+){0,2}/gi, '$1[PERSON]'],
+  ];
+  const TRANSFER_CAT_RE = /^(transfers?|credit card payments?|card payments?|internal transfers?|account transfers?)$/i;
+  const TRANSFER_DESC_RE = /\b(internal transfer|transfer (to|from)|credit card payment|card payment|online payment thank you|payment - thank you|ach transfer)\b/i;
+
+  // ---------------- State ----------------
+  const state = {
+    fileName: '',
+    headers: [],
+    rawRows: [],
+    mapping: { date: -1, amount: -1, debit: -1, credit: -1, title: -1, category: -1, account: -1, status: -1 },
+    parsed: [],
+    currency: '$',
+    dateOrder: 'MDY',
+    hasBothFlows: false,
+    expensePositiveSource: false,
+    granularity: 'month',
+    flowMode: 'cashflow',
+    metric: 'sum',
+    sideTab: 'categories',
+    excludeTransfers: false,
+    excludePending: true,
+    excludeZero: true,
+    showTrend: true,
+    privacyMask: false,
+    periodFilter: null,
+    categoryFilter: null,
+    accountFilter: null,
+    search: '',
+    sortKey: 'date',
+    sortDir: 'desc',
+    page: 1,
+    pageSize: 50,
+    isSample: false,
+  };
+
+  // ---------------- RFC-4180 CSV / TSV Parser ----------------
+  function parseDelimited(text) {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const firstNonEmpty = text.split(/\r?\n/).find(l => l.trim().length > 0) || '';
+    const commaCount = (firstNonEmpty.match(/,/g) || []).length;
+    const tabCount = (firstNonEmpty.match(/\t/g) || []).length;
+    const delim = tabCount > commaCount ? '\t' : ',';
+
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === delim) {
+          row.push(field);
+          field = '';
+        } else if (ch === '\r') {
+          if (text[i + 1] === '\n') i++;
+          row.push(field);
+          field = '';
+          if (row.some(c => c.trim() !== '')) rows.push(row);
+          row = [];
+        } else if (ch === '\n') {
+          row.push(field);
+          field = '';
+          if (row.some(c => c.trim() !== '')) rows.push(row);
+          row = [];
+        } else {
+          field += ch;
+        }
+      }
+    }
+    row.push(field);
+    if (row.some(c => c.trim() !== '')) rows.push(row);
+    if (rows.length < 2) throw new Error('File needs a header row and at least one transaction row.');
+
+    // Auto-skip bank metadata preamble lines before the real header row
+    const headerKeywords = /(date|amount|debit|credit|description|merchant|payee|transaction|category|account)/i;
+    let headerIdx = 0;
+    const scanLimit = Math.min(10, rows.length - 1);
+    for (let i = 0; i < scanLimit; i++) {
+      const r = rows[i];
+      if (r.length >= 2 && r.some(c => headerKeywords.test(c.trim()))) {
+        const matches = r.filter(c => headerKeywords.test(c.trim())).length;
+        if (matches >= 2) { headerIdx = i; break; }
+      }
+    }
+
+    const headers = rows[headerIdx].map(h => h.trim());
+    const data = rows.slice(headerIdx + 1).filter(r => r.length >= 2);
+    return { headers, data, skippedPreamble: headerIdx };
+  }
+
+  function csvEscape(val, isNumeric = false) {
+    let s = val == null ? '' : String(val);
+    if (!isNumeric && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  // ---------------- Anonymization & Redaction ----------------
+  function createAliasMap(prefix, pad) {
+    const map = new Map();
+    return value => {
+      const key = value == null ? '' : String(value);
+      if (!key) return '';
+      let alias = map.get(key);
+      if (!alias) {
+        alias = prefix + String(map.size + 1).padStart(pad, '0');
+        map.set(key, alias);
+      }
+      return alias;
+    };
+  }
+
+  function randomJitterFactor() {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return 0.75 + (buf[0] / 0xffffffff) * 0.5;
+  }
+
+  let sessionPayeeAlias = createAliasMap('Payee_', 3);
+  let sessionCatAlias = createAliasMap('Cat_', 2);
+  let sessionAcctAlias = createAliasMap('Acct_', 2);
+  let sessionRowJitter = new Map();
+
+  function resetSessionMasks() {
+    sessionPayeeAlias = createAliasMap('Payee_', 3);
+    sessionCatAlias = createAliasMap('Cat_', 2);
+    sessionAcctAlias = createAliasMap('Acct_', 2);
+    sessionRowJitter = new Map();
+  }
+
+  function getSessionJitter(rowKey) {
+    let f = sessionRowJitter.get(rowKey);
+    if (f === undefined) {
+      f = randomJitterFactor();
+      sessionRowJitter.set(rowKey, f);
+    }
+    return f;
+  }
+
+  function scrubText(val) {
+    let out = val || '';
+    for (const [re, repl] of PII_PATTERNS) out = out.replace(re, repl);
+    return out;
+  }
+
+  function buildCleanCSV(list, mode, mapping) {
+    const outHeaders = ['Date'];
+    if (mode !== 'trend' && mapping.title >= 0) outHeaders.push('Description');
+    outHeaders.push('Amount');
+    if (mapping.category >= 0) outHeaders.push('Category');
+    if (mode !== 'trend' && mapping.account >= 0) outHeaders.push('Account');
+
+    const payeeAlias = createAliasMap('Payee_', 3);
+    const catAlias = createAliasMap('Cat_', 2);
+    const acctAlias = createAliasMap('Acct_', 2);
+
+    const lines = [outHeaders.map(h => csvEscape(h)).join(',')];
+    for (const r of list) {
+      let amt = r.cashSigned;
+      if (mode === 'dummy') amt = Math.round(amt * randomJitterFactor() * 100) / 100;
+      const rowCells = [csvEscape(r.iso)];
+      if (mode !== 'trend' && mapping.title >= 0) {
+        rowCells.push(csvEscape(mode === 'dummy' ? payeeAlias(r.title) : scrubText(r.title)));
+      }
+      rowCells.push(csvEscape(amt.toFixed(2), true));
+      if (mapping.category >= 0) {
+        rowCells.push(csvEscape(mode === 'dummy' ? catAlias(r.category) : scrubText(r.category)));
+      }
+      if (mode !== 'trend' && mapping.account >= 0) {
+        rowCells.push(csvEscape(mode === 'dummy' ? acctAlias(r.account) : scrubText(r.account)));
+      }
+      lines.push(rowCells.join(','));
+    }
+    const suffix = mode === 'trend' ? 'no-descriptions' : mode === 'dummy' ? 'dummy' : 'redacted';
+    return { csv: lines.join('\n'), filename: `ledger-export.${suffix}.csv` };
+  }
+
+  // ---------------- Date, Currency & Amount Parsing ----------------
+  const MONTHS = {
+    jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2,
+    apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6,
+    aug: 7, august: 7, sep: 8, sept: 8, september: 8,
+    oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11
+  };
+
+  function detectDateOrder(rows, dateIdx) {
+    if (dateIdx < 0) return 'MDY';
+    let firstGt12 = 0, secondGt12 = 0;
+    const sample = Math.min(rows.length, 200);
+    for (let i = 0; i < sample; i++) {
+      const s = String(rows[i][dateIdx] || '').trim();
+      const m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/]\d{2,4}/);
+      if (m) {
+        if (+m[1] > 12) firstGt12++;
+        if (+m[2] > 12) secondGt12++;
+      }
+    }
+    return firstGt12 > secondGt12 ? 'DMY' : 'MDY';
+  }
+
+  function detectCurrency(rows, idxs) {
+    const sample = Math.min(rows.length, 100);
+    for (let i = 0; i < sample; i++) {
+      for (const idx of idxs) {
+        if (idx < 0) continue;
+        const s = String(rows[i][idx] || '');
+        if (s.includes('€')) return '€';
+        if (s.includes('£')) return '£';
+        if (s.includes('¥')) return '¥';
+        if (s.includes('$')) return '$';
+      }
+    }
+    return '$';
+  }
+
+  function parseDate(raw, order = 'MDY') {
+    if (!raw) return null;
+    let s = String(raw).trim();
+    if (!s) return null;
+    // Strip trailing timezone tag like (EST), (EDT), (UTC)
+    s = s.replace(/\s*\([A-Za-z]{2,5}(?:[+-]\d{1,2})?\)\s*$/, '').trim();
+
+    // ISO YYYY-MM-DD or YYYY/MM/DD
+    let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (m) {
+      const d = new Date(+m[1], +m[2] - 1, +m[3]);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    // Numeric slash/dash dates (MM/DD/YYYY or DD/MM/YYYY)
+    m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+    if (m) {
+      let y = +m[3];
+      if (y < 100) y += y >= 70 ? 1900 : 2000;
+      const a = +m[1], b = +m[2];
+      const month = (order === 'DMY' ? b : a) - 1;
+      const day = order === 'DMY' ? a : b;
+      const d = new Date(y, month, day);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    // "December 13, 2025 ..." or "Dec 13 2025"
+    m = s.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+    if (m) {
+      const mo = MONTHS[m[1].toLowerCase()];
+      if (mo !== undefined) {
+        const d = new Date(+m[3], mo, +m[2]);
+        return isNaN(d.getTime()) ? null : d;
+      }
+    }
+
+    // "13 Dec 2025"
+    m = s.match(/^(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})/);
+    if (m) {
+      const mo = MONTHS[m[2].toLowerCase()];
+      if (mo !== undefined) {
+        const d = new Date(+m[3], mo, +m[1]);
+        return isNaN(d.getTime()) ? null : d;
+      }
+    }
+
+    const d = new Date(s);
+    if (!isNaN(d.getTime()) && d.getFullYear() >= 1970 && d.getFullYear() <= 2100) {
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+    return null;
+  }
+
+  function toISODate(d) {
+    if (!d) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function parseAmount(raw) {
+    if (raw == null) return NaN;
+    let s = String(raw).trim();
+    if (!s) return NaN;
+    let neg = false;
+
+    if (s.startsWith('(') && s.endsWith(')')) {
+      neg = true;
+      s = s.slice(1, -1);
+    }
+    // Trailing CR/DR notation
+    if (/\bDR\b/i.test(s)) { neg = true; s = s.replace(/\bDR\b/gi, ''); }
+    else if (/\bCR\b/i.test(s)) { s = s.replace(/\bCR\b/gi, ''); }
+
+    s = s.replace(/[$€£¥\s]/g, '');
+    if (s.startsWith('-')) { neg = true; s = s.slice(1); }
+    else if (s.startsWith('+')) { s = s.slice(1); }
+
+    // Support both 1,234.56 and European 1.234,56
+    if (s.includes(',') && s.includes('.')) {
+      if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+      else s = s.replace(/,/g, '');
+    } else if (s.includes(',') && !s.includes('.')) {
+      const parts = s.split(',');
+      if (parts.length === 2 && parts[1].length <= 2) s = s.replace(',', '.');
+      else s = s.replace(/,/g, '');
+    }
+
+    const n = parseFloat(s);
+    if (isNaN(n)) return NaN;
+    return neg ? -n : n;
+  }
+
+  // ---------------- Column Detection ----------------
+  function findCol(headers, candidates, exclude = []) {
+    const lower = headers.map(h => h.toLowerCase().trim());
+    for (const c of candidates) {
+      const idx = lower.findIndex((h, i) => !exclude.includes(i) && h === c);
+      if (idx !== -1) return idx;
+    }
+    for (const c of candidates) {
+      const idx = lower.findIndex((h, i) => !exclude.includes(i) && h.includes(c));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  }
+
+  function detectColumns(headers) {
+    const date = findCol(headers, ['transaction date', 'date', 'posted date', 'posting date', 'post date', 'order date', 'value date', 'timestamp']);
+    const amount = findCol(headers, ['amount', 'transaction amount', 'amount (usd)', 'net amount', 'total', 'value']);
+    const debit = findCol(headers, ['debit', 'withdrawal', 'outflow', 'charge', 'money out'], [date]);
+    const credit = findCol(headers, ['credit', 'deposit', 'inflow', 'payment', 'money in'], [date, debit]);
+    const useSplit = amount === -1 && (debit !== -1 || credit !== -1);
+    const exclAmt = [date, ...(useSplit ? [debit, credit] : [amount])].filter(x => x >= 0);
+
+    const title = findCol(headers, ['merchant', 'description', 'payee', 'transaction', 'name', 'title', 'item', 'counterparty', 'original statement'], exclAmt);
+    const category = findCol(headers, ['category', 'group', 'subcategory', 'budget group', 'classification'], [...exclAmt, title]);
+    const account = findCol(headers, ['account', 'account name', 'card', 'bank', 'source', 'institution'], [...exclAmt, title, category]);
+    const status = findCol(headers, ['status', 'transaction type', 'type', 'state'], [...exclAmt, title, category, account]);
+
+    return {
+      date,
+      amount: useSplit ? -1 : amount,
+      debit: useSplit ? debit : -1,
+      credit: useSplit ? credit : -1,
+      title,
+      category,
+      account,
+      status
+    };
+  }
+
+  // ---------------- Formatting ----------------
+  function fmtMoney(n, decimals = 2) {
+    if (!isFinite(n)) return `${state.currency}0`;
+    const sign = n < 0 ? '-' : '';
+    const abs = Math.abs(n);
+    return sign + state.currency + abs.toLocaleString('en-US', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function fmtCompact(n) {
+    const sign = n < 0 ? '-' : '';
+    const abs = Math.abs(n);
+    if (abs >= 1e6) return sign + state.currency + (abs / 1e6).toFixed(1) + 'M';
+    if (abs >= 1e3) return sign + state.currency + (abs / 1e3).toFixed(abs >= 10000 ? 0 : 1) + 'K';
+    return sign + state.currency + Math.round(abs);
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ALLOWED_CURRENCIES = new Set(['$', '€', '£', '¥']);
+  const ALLOWED_FLOW_MODES = new Set(['cashflow', 'expenses', 'income', 'raw']);
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'className') node.className = v;
+        else if (k === 'title') node.title = v;
+        else if (k === 'style') node.style.cssText = v;
+        else if (k === 'onclick') node.onclick = v;
+        else node.setAttribute(k, String(v));
+      }
+    }
+    for (const child of children) {
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(typeof child === 'string' || typeof child === 'number'
+        ? document.createTextNode(String(child))
+        : child);
+    }
+    return node;
+  }
+
+  function svgEl(tag, attrs, text) {
+    const node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== null && v !== undefined && v !== false) node.setAttribute(k, String(v));
+      }
+    }
+    if (text !== undefined) node.textContent = String(text);
+    return node;
+  }
+
+  // ---------------- Load & Parse ----------------
+  function loadCSVText(text, fileName, isSample = false) {
+    const errBox = document.getElementById('errorBox');
+    errBox.classList.add('hidden');
+    try {
+      const { headers, data } = parseDelimited(text);
+      state.fileName = fileName;
+      state.headers = headers;
+      state.rawRows = data;
+      state.isSample = isSample;
+      state.mapping = detectColumns(headers);
+      state.dateOrder = detectDateOrder(data, state.mapping.date);
+      state.currency = detectCurrency(data, [state.mapping.amount, state.mapping.debit, state.mapping.credit]);
+      state.periodFilter = null;
+      state.categoryFilter = null;
+      state.accountFilter = null;
+      state.search = '';
+      state.page = 1;
+      resetSessionMasks();
+      document.getElementById('searchInput').value = '';
+      document.getElementById('currencySel').value = state.currency;
+
+      populateMapper();
+      rebuildParsed();
+
+      document.getElementById('landing').classList.add('hidden');
+      document.getElementById('dashboard').classList.remove('hidden');
+      document.getElementById('mapBtn').classList.remove('hidden');
+      document.getElementById('exportBtn').classList.remove('hidden');
+
+      renderAll();
+    } catch (e) {
+      errBox.textContent = 'Could not read CSV: ' + e.message;
+      errBox.classList.remove('hidden');
+    }
+  }
+
+  function populateMapper() {
+    const fields = [
+      ['mapDate', 'date', false],
+      ['mapAmount', 'amount', true],
+      ['mapDebit', 'debit', true],
+      ['mapCredit', 'credit', true],
+      ['mapTitle', 'title', true],
+      ['mapCategory', 'category', true],
+      ['mapAccount', 'account', true],
+      ['mapStatus', 'status', true],
+    ];
+    for (const [id, key, optional] of fields) {
+      const sel = document.getElementById(id);
+      sel.replaceChildren();
+      if (optional) {
+        const opt = document.createElement('option');
+        opt.value = '-1';
+        opt.textContent = '— None —';
+        sel.appendChild(opt);
+      }
+      state.headers.forEach((h, i) => {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = h || `(Column ${i + 1})`;
+        sel.appendChild(opt);
+      });
+      sel.value = String(state.mapping[key]);
+      sel.onchange = () => {
+        state.mapping[key] = parseInt(sel.value, 10);
+        if (key === 'date') state.dateOrder = detectDateOrder(state.rawRows, state.mapping.date);
+        state.periodFilter = null;
+        state.categoryFilter = null;
+        state.accountFilter = null;
+        rebuildParsed();
+        renderAll();
+      };
+    }
+  }
+
+  function rebuildParsed() {
+    const m = state.mapping;
+    const useSplit = m.amount < 0 && (m.debit >= 0 || m.credit >= 0);
+    const parsed = [];
+    let negCount = 0, posCount = 0;
+    let transferCount = 0, pendingCount = 0, zeroCount = 0;
+    let hasExactTransferCat = false;
+
+    for (let i = 0; i < state.rawRows.length; i++) {
+      const r = state.rawRows[i];
+      const dateObj = m.date >= 0 ? parseDate(r[m.date], state.dateOrder) : null;
+      if (!dateObj) continue;
+
+      let signed = NaN;
+      if (useSplit) {
+        const dr = m.debit >= 0 ? parseAmount(r[m.debit]) : NaN;
+        const cr = m.credit >= 0 ? parseAmount(r[m.credit]) : NaN;
+        if (isNaN(dr) && isNaN(cr)) continue;
+        // Standard bank semantics: credit adds money (+), debit subtracts (-)
+        signed = (isNaN(cr) ? 0 : Math.abs(cr)) - (isNaN(dr) ? 0 : Math.abs(dr));
+      } else if (m.amount >= 0) {
+        signed = parseAmount(r[m.amount]);
+        if (isNaN(signed)) continue;
+      } else {
+        continue;
+      }
+
+      if (signed < 0) negCount++;
+      else if (signed > 0) posCount++;
+      else zeroCount++;
+
+      const title = m.title >= 0 ? (r[m.title] || '').trim() : `Row ${i + 1}`;
+      const category = m.category >= 0 ? (r[m.category] || '').trim() : '';
+      const account = m.account >= 0 ? (r[m.account] || '').trim() : '';
+      const status = m.status >= 0 ? (r[m.status] || '').trim() : '';
+
+      const catIsTransfer = category && TRANSFER_CAT_RE.test(category);
+      const isTransfer = Boolean(catIsTransfer || TRANSFER_DESC_RE.test(title) || /\btransfer\b/i.test(status));
+      if (catIsTransfer) hasExactTransferCat = true;
+      if (isTransfer) transferCount++;
+
+      const isPending = /\bpending\b/i.test(status);
+      if (isPending) pendingCount++;
+
+      parsed.push({
+        idx: i,
+        date: dateObj,
+        iso: toISODate(dateObj),
+        year: dateObj.getFullYear(),
+        quarter: Math.floor(dateObj.getMonth() / 3) + 1,
+        month: dateObj.getMonth() + 1,
+        rawSigned: signed,
+        title,
+        category,
+        account,
+        status,
+        isTransfer,
+        isPending,
+      });
+    }
+
+    // Detect single-direction positive-expense exports (e.g., credit-card statement where charges are positive)
+    const onlyPos = posCount > 0 && negCount === 0;
+    const looksLikeExpenses = onlyPos && !parsed.some(p => /payroll|salary|income|dividend|interest paid/i.test(p.category + ' ' + p.title));
+    state.expensePositiveSource = looksLikeExpenses;
+    if (looksLikeExpenses) {
+      for (const p of parsed) p.cashSigned = -p.rawSigned; // normalize to cash flow convention: spending negative
+    } else {
+      for (const p of parsed) p.cashSigned = p.rawSigned;
+    }
+
+    state.parsed = parsed;
+    const nonTransfer = parsed.filter(p => !p.isTransfer);
+    const hasIn = nonTransfer.some(p => p.cashSigned > 0);
+    const hasOut = nonTransfer.some(p => p.cashSigned < 0);
+    state.hasBothFlows = hasIn && hasOut;
+
+    // Default smart view & toggles
+    state.flowMode = state.hasBothFlows ? 'cashflow' : (looksLikeExpenses || (hasOut && !hasIn) ? 'expenses' : 'raw');
+    document.getElementById('flowMode').value = state.flowMode;
+
+    state.excludeTransfers = hasExactTransferCat;
+    const transferChip = document.getElementById('transferChip');
+    transferChip.classList.toggle('hidden', transferCount === 0);
+    document.getElementById('excludeTransfers').checked = state.excludeTransfers;
+    transferChip.classList.toggle('active', state.excludeTransfers);
+
+    const pendingChip = document.getElementById('pendingChip');
+    pendingChip.classList.toggle('hidden', pendingCount === 0);
+    pendingChip.classList.toggle('active', state.excludePending);
+
+    const zeroChip = document.getElementById('zeroChip');
+    zeroChip.classList.toggle('hidden', zeroCount === 0);
+    zeroChip.classList.toggle('active', state.excludeZero);
+
+    // Side panel tabs
+    const hasCat = parsed.some(p => p.category);
+    const acctSet = new Set(parsed.map(p => p.account).filter(Boolean));
+    document.getElementById('sideCatBtn').classList.toggle('hidden', !hasCat);
+    document.getElementById('sideAcctBtn').classList.toggle('hidden', acctSet.size < 2);
+    if (hasCat) state.sideTab = 'categories';
+    else if (acctSet.size >= 2) state.sideTab = 'accounts';
+    else state.sideTab = 'merchants';
+
+    // Smart initial granularity
+    if (parsed.length) {
+      const monthCount = new Set(parsed.map(p => `${p.year}-${p.month}`)).size;
+      if (monthCount <= 18) state.granularity = 'month';
+      else if (monthCount <= 48) state.granularity = 'quarter';
+      else state.granularity = 'year';
+      syncGranularityButtons();
+    }
+  }
+
+  function displayTitle(row) {
+    if (!row.title) return '—';
+    return state.privacyMask ? sessionPayeeAlias(row.title) : row.title;
+  }
+  function displayCategory(row) {
+    if (!row.category) return '';
+    return state.privacyMask ? sessionCatAlias(row.category) : row.category;
+  }
+  function displayAccount(row) {
+    if (!row.account) return '';
+    return state.privacyMask ? sessionAcctAlias(row.account) : row.account;
+  }
+
+  function displayAmount(row) {
+    let a = state.flowMode === 'raw' ? row.rawSigned : row.cashSigned;
+    if (state.flowMode === 'expenses') {
+      if (a >= 0) return null;
+      a = -a; // show expenses as positive bars/totals in Expenses mode
+    } else if (state.flowMode === 'income') {
+      if (a <= 0) return null;
+    }
+    if (state.privacyMask) a = Math.round(a * getSessionJitter(row.iso + '|' + row.idx) * 100) / 100;
+    return a;
+  }
+
+  function periodKey(row, g = state.granularity) {
+    if (g === 'year') return String(row.year);
+    if (g === 'quarter') return `${row.year}-Q${row.quarter}`;
+    return `${row.year}-${String(row.month).padStart(2, '0')}`;
+  }
+  function periodLabel(key, g = state.granularity) {
+    if (g === 'year') return key;
+    if (g === 'quarter') return key.replace('-', ' ');
+    const [y, m] = key.split('-');
+    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${names[+m - 1]} '${y.slice(2)}`;
+  }
+
+  function getFilteredRows(ignorePeriod = false) {
+    const q = state.search.trim().toLowerCase();
+    const out = [];
+    for (const r of state.parsed) {
+      if (state.excludeTransfers && r.isTransfer) continue;
+      if (state.excludePending && r.isPending) continue;
+      if (state.excludeZero && r.rawSigned === 0) continue;
+      const amt = displayAmount(r);
+      if (amt === null) continue;
+      if (!ignorePeriod && state.periodFilter && periodKey(r) !== state.periodFilter) continue;
+      if (state.categoryFilter && (r.category || 'Uncategorized') !== state.categoryFilter) continue;
+      if (state.accountFilter && (r.account || 'Unassigned') !== state.accountFilter) continue;
+      if (q) {
+        const hay = `${displayTitle(r)} ${displayCategory(r)} ${displayAccount(r)} ${r.iso}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      out.push({ row: r, amt });
+    }
+    return out;
+  }
+
+  // ---------------- Tooltip ----------------
+  const tt = document.getElementById('tooltip');
+  function showTooltip(ev, title, rows) {
+    const nodes = [el('div', { className: 'tt-title' }, title)];
+    for (const [k, v] of rows) {
+      nodes.push(el('div', { className: 'tt-row' }, el('span', null, k), el('span', null, v)));
+    }
+    tt.replaceChildren(...nodes);
+    tt.classList.add('show');
+    moveTooltip(ev);
+  }
+  function moveTooltip(ev) {
+    const pad = 12;
+    let x = ev.clientX + 14, y = ev.clientY + 14;
+    const rect = tt.getBoundingClientRect();
+    if (x + rect.width + pad > window.innerWidth) x = ev.clientX - rect.width - 14;
+    if (y + rect.height + pad > window.innerHeight) y = ev.clientY - rect.height - 14;
+    tt.style.left = Math.max(8, x) + 'px';
+    tt.style.top = Math.max(8, y) + 'px';
+  }
+  function hideTooltip() { tt.classList.remove('show'); }
+
+  // ---------------- Render Orchestrator ----------------
+  function renderAll() {
+    const baseItems = getFilteredRows(true);
+    const items = getFilteredRows(false);
+    const skipped = state.rawRows.length - state.parsed.length;
+    const sampleTag = state.isSample ? ' · synthetic sample' : '';
+    const skipTag = skipped > 0 ? ` · ${skipped} skipped` : '';
+    const shownName = state.privacyMask ? 'Masked ledger' : state.fileName;
+    document.getElementById('fileMeta').textContent =
+      `${shownName}${sampleTag} · ${state.parsed.length.toLocaleString()} transactions${skipTag}`;
+
+    renderActiveFilters();
+    renderKPIs(items);
+    renderInsights(items, baseItems);
+    renderMainChart(baseItems);
+    renderCumulativeChart(items);
+    renderSideCard(items);
+    renderTable(items);
+  }
+
+  function renderActiveFilters() {
+    const box = document.getElementById('activeFilters');
+    const nodes = [];
+    const makePill = (label, onClear) => el('span', { className: 'filter-pill' },
+      label + ' ',
+      el('button', { type: 'button', onclick: () => { onClear(); state.page = 1; renderAll(); } }, '×')
+    );
+    if (state.periodFilter) nodes.push(makePill(periodLabel(state.periodFilter), () => { state.periodFilter = null; }));
+    if (state.categoryFilter) {
+      const lbl = state.privacyMask ? sessionCatAlias(state.categoryFilter) : state.categoryFilter;
+      nodes.push(makePill(lbl, () => { state.categoryFilter = null; }));
+    }
+    if (state.accountFilter) {
+      const lbl = state.privacyMask ? sessionAcctAlias(state.accountFilter) : state.accountFilter;
+      nodes.push(makePill(lbl, () => { state.accountFilter = null; }));
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  function kpiCard(label, value, sub, valClass = '') {
+    return el('div', { className: 'kpi' },
+      el('div', { className: 'kpi-label' }, label),
+      el('div', { className: 'kpi-value' + (valClass ? ' ' + valClass : '') }, value),
+      el('div', { className: 'kpi-sub' }, sub)
+    );
+  }
+
+  function renderKPIs(items) {
+    const container = document.getElementById('kpis');
+    if (!items.length) {
+      container.replaceChildren(el('div', { className: 'kpi', style: 'grid-column:1/-1;' },
+        el('div', { className: 'kpi-sub' }, 'No matching transactions for the current filters.')
+      ));
+      return;
+    }
+
+    const prefix = state.privacyMask ? '~' : '';
+    const dates = items.map(i => i.row.iso).sort();
+    const first = dates[0], last = dates[dates.length - 1];
+    const monthsSpan = Math.max(1, (new Date(last).getFullYear() - new Date(first).getFullYear()) * 12 + (new Date(last).getMonth() - new Date(first).getMonth()) + 1);
+    const yrRange = `${first.slice(0, 4)}${first.slice(0, 4) === last.slice(0, 4) ? '' : '–' + last.slice(0, 4)}`;
+
+    if (state.flowMode === 'cashflow' && state.hasBothFlows) {
+      const income = items.filter(i => i.amt > 0).reduce((s, i) => s + i.amt, 0);
+      const expense = items.filter(i => i.amt < 0).reduce((s, i) => s + Math.abs(i.amt), 0);
+      const net = income - expense;
+      const savingsRate = income > 0 ? Math.round((net / income) * 100) : null;
+      container.replaceChildren(
+        kpiCard('Inflow', `${prefix}${fmtMoney(income, 0)}`, `${prefix}${fmtMoney(income / monthsSpan, 0)} / mo avg`, 'pos'),
+        kpiCard('Outflow', `${prefix}${fmtMoney(expense, 0)}`, `${prefix}${fmtMoney(expense / monthsSpan, 0)} / mo avg`, 'neg'),
+        kpiCard('Net cash flow', `${prefix}${fmtMoney(net, 0)}`, savingsRate !== null ? `${savingsRate}% savings rate` : `${prefix}${fmtMoney(net / monthsSpan, 0)} / mo`, net >= 0 ? 'pos' : 'neg'),
+        kpiCard('Transactions', items.length.toLocaleString(), `${Math.round(items.length / monthsSpan)} / mo avg`),
+        kpiCard('Date span', yrRange, `${monthsSpan} mo · ${first.slice(0, 7)} → ${last.slice(0, 7)}`)
+      );
+      return;
+    }
+
+    const total = items.reduce((s, i) => s + i.amt, 0);
+    const amts = items.map(i => i.amt).sort((a, b) => a - b);
+    const avg = total / items.length;
+    const median = amts.length % 2 ? amts[(amts.length - 1) / 2] : (amts[amts.length / 2 - 1] + amts[amts.length / 2]) / 2;
+
+    const byP = new Map();
+    for (const it of items) {
+      const k = periodKey(it.row);
+      byP.set(k, (byP.get(k) || 0) + it.amt);
+    }
+    let peakK = '', peakV = -Infinity;
+    for (const [k, v] of byP) if (v > peakV) { peakV = v; peakK = k; }
+
+    const totalLabel = state.flowMode === 'income' ? 'Total income' : state.flowMode === 'expenses' ? 'Total spend' : 'Net total';
+    container.replaceChildren(
+      kpiCard(totalLabel, `${prefix}${fmtMoney(total, Math.abs(total) >= 1000 ? 0 : 2)}`, `${prefix}${fmtMoney(total / monthsSpan, 0)} / mo avg`),
+      kpiCard('Transactions', items.length.toLocaleString(), `${byP.size} ${state.granularity}${byP.size === 1 ? '' : 's'} shown`),
+      kpiCard('Average', `${prefix}${fmtMoney(avg)}`, `Median ${prefix}${fmtMoney(median)}`),
+      kpiCard(`Peak ${state.granularity}`, periodLabel(peakK), `${prefix}${fmtMoney(peakV, 0)}`),
+      kpiCard('Date span', yrRange, `${monthsSpan} mo · latest ${last}`)
+    );
+  }
+
+  function renderInsights(items, baseItems) {
+    const container = document.getElementById('insights');
+    if (items.length < 2) { container.classList.add('hidden'); return; }
+    container.classList.remove('hidden');
+
+    const parts = [];
+    const buckets = groupByPeriod(baseItems);
+    if (buckets.length >= 3) {
+      const ys = state.flowMode === 'cashflow' ? buckets.map(b => b.expense) : buckets.map(b => b.sum);
+      const label = state.flowMode === 'cashflow' ? 'Outflow' : 'Trend';
+      const { slope } = linearRegression(ys);
+      const avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
+      const pct = avgY ? (slope / Math.abs(avgY)) * 100 : 0;
+      const dir = Math.abs(pct) < 1.5
+        ? 'roughly flat'
+        : slope > 0
+          ? `trending up (~${fmtMoney(Math.abs(slope), 0)}/${state.granularity})`
+          : `trending down (~${fmtMoney(Math.abs(slope), 0)}/${state.granularity})`;
+      parts.push(el('span', null, `${label}: `, el('strong', null, dir)));
+    }
+
+    // Largest outflow (or largest item)
+    const expPool = items.filter(i => state.flowMode === 'cashflow' ? i.amt < 0 : true);
+    if (expPool.length) {
+      let maxIt = expPool[0];
+      for (const it of expPool) if (Math.abs(it.amt) > Math.abs(maxIt.amt)) maxIt = it;
+      const t = displayTitle(maxIt.row);
+      const shortT = t.length > 30 ? t.slice(0, 29) + '…' : t;
+      parts.push(el('span', null, `Largest${state.flowMode === 'cashflow' ? ' outflow' : ''}: `, el('strong', null, fmtMoney(Math.abs(maxIt.amt))), ` (${shortT})`));
+    }
+
+    // Top category share
+    const catMap = new Map();
+    let catTotal = 0;
+    for (const it of expPool) {
+      if (!it.row.category) continue;
+      const v = Math.abs(it.amt);
+      catMap.set(it.row.category, (catMap.get(it.row.category) || 0) + v);
+      catTotal += v;
+    }
+    if (catMap.size && catTotal > 0) {
+      const top = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1])[0];
+      const name = state.privacyMask ? sessionCatAlias(top[0]) : top[0];
+      parts.push(el('span', null, 'Top category: ', el('strong', null, name), ` (${Math.round((top[1] / catTotal) * 100)}%)`));
+    }
+
+    container.replaceChildren(...parts);
+  }
+
+  function groupByPeriod(items) {
+    const map = new Map();
+    for (const it of items) {
+      const k = periodKey(it.row);
+      let b = map.get(k);
+      if (!b) { b = { key: k, sum: 0, income: 0, expense: 0, count: 0 }; map.set(k, b); }
+      b.sum += it.amt;
+      if (it.amt > 0) b.income += it.amt;
+      if (it.amt < 0) b.expense += Math.abs(it.amt);
+      b.count++;
+    }
+    return Array.from(map.keys()).sort().map(k => {
+      const b = map.get(k);
+      return { key: k, label: periodLabel(k), ...b, net: b.income - b.expense, avg: b.sum / b.count };
+    });
+  }
+
+  function linearRegression(ys) {
+    const n = ys.length;
+    if (n < 2) return { slope: 0, intercept: ys[0] || 0 };
+    let sx = 0, sy = 0, sxy = 0, sx2 = 0;
+    for (let i = 0; i < n; i++) { sx += i; sy += ys[i]; sxy += i * ys[i]; sx2 += i * i; }
+    const denom = n * sx2 - sx * sx;
+    const slope = denom ? (n * sxy - sx * sy) / denom : 0;
+    return { slope, intercept: (sy - slope * sx) / n };
+  }
+
+  function renderMainChart(baseItems) {
+    const wrap = document.getElementById('mainChart');
+    const titleEl = document.getElementById('mainChartTitle');
+    const legendEl = document.getElementById('mainLegend');
+    const data = groupByPeriod(baseItems);
+    if (!data.length) {
+      legendEl.replaceChildren();
+      wrap.replaceChildren(el('div', { className: 'empty-inline' }, 'No data to chart.'));
+      return;
+    }
+
+    const isGrouped = state.flowMode === 'cashflow' && state.hasBothFlows && state.metric === 'sum';
+    const W = 960, H = 295;
+    const pad = { top: 20, right: 18, bottom: 38, left: 64 };
+    const cw = W - pad.left - pad.right;
+    const ch = H - pad.top - pad.bottom;
+    const slotW = cw / data.length;
+    const maxLabels = Math.floor(cw / 58);
+    const labelStep = Math.max(1, Math.ceil(data.length / maxLabels));
+
+    if (isGrouped) {
+      titleEl.textContent = `Cash flow by ${state.granularity}`;
+      const legendItems = [
+        el('span', null, el('i', { className: 'legend-dot', style: 'background:var(--income)' }), 'Inflow'),
+        el('span', null, el('i', { className: 'legend-dot', style: 'background:var(--expense)' }), 'Outflow'),
+      ];
+      if (state.showTrend) {
+        legendItems.push(el('span', null, el('i', { className: 'legend-dot', style: 'background:var(--ink-2);height:2px;vertical-align:3px' }), 'Net'));
+      }
+      legendEl.replaceChildren(...legendItems);
+
+      const maxV = Math.max(1, ...data.flatMap(d => [d.income, d.expense]));
+      const minV = state.showTrend ? Math.min(0, ...data.map(d => d.net)) : 0;
+      const range = maxV - minV || 1;
+      const yPos = v => pad.top + ch - ((v - minV) / range) * ch;
+      const zeroY = yPos(0);
+
+      const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Cash flow chart' });
+      for (let i = 0; i <= 4; i++) {
+        const v = minV + (range * i) / 4;
+        const y = yPos(v);
+        svg.appendChild(svgEl('line', { x1: pad.left, x2: W - pad.right, y1: y, y2: y, stroke: Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)', 'stroke-width': 1 }));
+        svg.appendChild(svgEl('text', { x: pad.left - 10, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--mono)' }, fmtCompact(v)));
+      }
+
+      const barW = Math.max(2, Math.min(20, slotW * 0.34));
+      const gap = Math.max(1, Math.min(4, slotW * 0.06));
+      const netPts = [];
+      const labels = [];
+
+      data.forEach((d, i) => {
+        const cx = pad.left + i * slotW + slotW / 2;
+        const sel = state.periodFilter === d.key;
+        const dim = state.periodFilter !== null && !sel;
+        const inFill = dim ? 'var(--income-muted)' : 'var(--income)';
+        const exFill = dim ? 'var(--expense-muted)' : 'var(--expense)';
+        const ih = Math.max(0, zeroY - yPos(d.income));
+        const eh = Math.max(0, zeroY - yPos(d.expense));
+
+        const r1 = svgEl('rect', { class: 'bar-rect', 'data-i': i, x: (cx - barW - gap / 2).toFixed(1), y: yPos(d.income).toFixed(1), width: barW.toFixed(1), height: ih.toFixed(1), rx: 2, fill: inFill });
+        const r2 = svgEl('rect', { class: 'bar-rect', 'data-i': i, x: (cx + gap / 2).toFixed(1), y: yPos(d.expense).toFixed(1), width: barW.toFixed(1), height: eh.toFixed(1), rx: 2, fill: exFill });
+        const hit = svgEl('rect', { class: 'bar-rect', 'data-i': i, x: (pad.left + i * slotW).toFixed(1), y: pad.top, width: slotW.toFixed(1), height: ch, fill: 'transparent' });
+        svg.append(r1, r2, hit);
+        netPts.push(`${cx.toFixed(1)},${yPos(d.net).toFixed(1)}`);
+
+        if (i % labelStep === 0 || i === data.length - 1) {
+          labels.push(svgEl('text', { x: cx.toFixed(1), y: H - 14, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, d.label));
+        }
+      });
+
+      if (state.showTrend && data.length >= 2) {
+        svg.appendChild(svgEl('polyline', { points: netPts.join(' '), fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.8, 'stroke-linejoin': 'round', 'pointer-events': 'none', opacity: 0.85 }));
+      }
+      for (const l of labels) svg.appendChild(l);
+
+      wrap.replaceChildren(svg);
+      bindChartBars(wrap, data, true);
+      return;
+    }
+
+    const metricLabel = state.metric === 'count' ? 'Transactions' : state.metric === 'avg' ? 'Average amount' : (state.flowMode === 'income' ? 'Income' : state.flowMode === 'expenses' ? 'Expenses' : 'Net');
+    titleEl.textContent = `${metricLabel} by ${state.granularity}`;
+    legendEl.replaceChildren();
+
+    const vals = data.map(d => d[state.metric]);
+    const minV = Math.min(0, ...vals);
+    const maxV = Math.max(1, ...vals);
+    const range = maxV - minV || 1;
+    const yPos = v => pad.top + ch - ((v - minV) / range) * ch;
+    const zeroY = yPos(0);
+
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Spending chart' });
+    for (let i = 0; i <= 4; i++) {
+      const v = minV + (range * i) / 4;
+      const y = yPos(v);
+      const lbl = state.metric === 'count' ? Math.round(v).toLocaleString() : fmtCompact(v);
+      svg.appendChild(svgEl('line', { x1: pad.left, x2: W - pad.right, y1: y, y2: y, stroke: Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: pad.left - 10, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--mono)' }, lbl));
+    }
+
+    const barW = Math.max(3, Math.min(44, slotW * 0.7));
+    const useExpenseColor = state.flowMode === 'expenses';
+    const labels = [];
+
+    data.forEach((d, i) => {
+      const v = vals[i];
+      const x = pad.left + i * slotW + (slotW - barW) / 2;
+      const y = v >= 0 ? yPos(v) : zeroY;
+      const h = Math.max(1, Math.abs(yPos(v) - zeroY));
+      const sel = state.periodFilter === d.key;
+      const dim = state.periodFilter !== null && !sel;
+      const negBar = v < 0;
+      let fill = (useExpenseColor || negBar) ? 'var(--expense)' : 'var(--income)';
+      if (dim) fill = (useExpenseColor || negBar) ? 'var(--expense-muted)' : 'var(--income-muted)';
+      else if (sel) fill = 'var(--warm)';
+      svg.appendChild(svgEl('rect', { class: 'bar-rect', 'data-i': i, x: x.toFixed(1), y: y.toFixed(1), width: barW.toFixed(1), height: h.toFixed(1), rx: 2.5, fill }));
+
+      if (i % labelStep === 0 || i === data.length - 1) {
+        labels.push(svgEl('text', { x: (pad.left + i * slotW + slotW / 2).toFixed(1), y: H - 14, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, d.label));
+      }
+    });
+
+    if (state.showTrend && data.length >= 3) {
+      const { slope, intercept } = linearRegression(vals);
+      const x1 = pad.left + slotW / 2;
+      const y1 = Math.max(pad.top, Math.min(H - pad.bottom, yPos(intercept)));
+      const x2 = pad.left + (data.length - 1) * slotW + slotW / 2;
+      const y2 = Math.max(pad.top, Math.min(H - pad.bottom, yPos(intercept + slope * (data.length - 1))));
+      svg.appendChild(svgEl('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), stroke: 'var(--ink-2)', 'stroke-width': 1.8, 'stroke-dasharray': '5 4', opacity: 0.85, 'pointer-events': 'none' }));
+    }
+    for (const l of labels) svg.appendChild(l);
+
+    wrap.replaceChildren(svg);
+    bindChartBars(wrap, data, false);
+  }
+
+  function bindChartBars(wrap, data, grouped) {
+    wrap.querySelectorAll('.bar-rect').forEach(rect => {
+      const d = data[+rect.dataset.i];
+      rect.addEventListener('mouseenter', ev => {
+        if (grouped) {
+          showTooltip(ev, d.label, [
+            ['Inflow', fmtMoney(d.income)],
+            ['Outflow', fmtMoney(d.expense)],
+            ['Net', fmtMoney(d.net)],
+            ['Transactions', d.count.toLocaleString()],
+          ]);
+        } else {
+          showTooltip(ev, d.label, [
+            ['Total', fmtMoney(d.sum)],
+            ['Transactions', d.count.toLocaleString()],
+            ['Average', fmtMoney(d.avg)],
+          ]);
+        }
+      });
+      rect.addEventListener('mousemove', moveTooltip);
+      rect.addEventListener('mouseleave', hideTooltip);
+      rect.addEventListener('click', () => {
+        state.periodFilter = state.periodFilter === d.key ? null : d.key;
+        state.page = 1;
+        hideTooltip();
+        renderAll();
+      });
+    });
+  }
+
+  function renderCumulativeChart(items) {
+    const wrap = document.getElementById('cumChart');
+    const title = document.getElementById('cumTitle');
+    title.textContent = state.flowMode === 'cashflow' ? 'Cumulative net cash flow' : state.flowMode === 'expenses' ? 'Cumulative spend' : 'Cumulative total';
+
+    if (items.length < 2) { wrap.replaceChildren(el('div', { className: 'empty-inline' }, 'Need at least 2 transactions.')); return; }
+
+    const byDate = new Map();
+    for (const it of items) byDate.set(it.row.iso, (byDate.get(it.row.iso) || 0) + it.amt);
+    const dates = Array.from(byDate.keys()).sort();
+    let running = 0;
+    const pts = dates.map(d => { running += byDate.get(d); return { iso: d, total: running, t: new Date(d).getTime() }; });
+
+    const W = 540, H = 248;
+    const pad = { top: 18, right: 16, bottom: 32, left: 60 };
+    const cw = W - pad.left - pad.right;
+    const ch = H - pad.top - pad.bottom;
+    const minT = pts[0].t, maxT = pts[pts.length - 1].t || minT + 1;
+    const minV = Math.min(0, ...pts.map(p => p.total));
+    const maxV = Math.max(0, ...pts.map(p => p.total)) || 1;
+    const tRange = (maxT - minT) || 1;
+    const vRange = (maxV - minV) || 1;
+    const xOf = t => pad.left + ((t - minT) / tRange) * cw;
+    const yOf = v => pad.top + ch - ((v - minV) / vRange) * ch;
+
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Cumulative chart' });
+    for (let i = 0; i <= 3; i++) {
+      const v = minV + (vRange * i) / 3;
+      const y = yOf(v);
+      svg.appendChild(svgEl('line', { x1: pad.left, x2: W - pad.right, y1: y, y2: y, stroke: Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: pad.left - 8, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--mono)' }, fmtCompact(v)));
+    }
+
+    const lineColor = state.flowMode === 'expenses' ? 'var(--expense)' : 'var(--income)';
+    const zeroY = yOf(0);
+    const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(p.t).toFixed(1)},${yOf(p.total).toFixed(1)}`).join(' ');
+    const areaD = lineD + ` L${xOf(pts[pts.length - 1].t).toFixed(1)},${zeroY.toFixed(1)} L${xOf(pts[0].t).toFixed(1)},${zeroY.toFixed(1)} Z`;
+    const last = pts[pts.length - 1];
+
+    svg.append(
+      svgEl('path', { d: areaD, fill: lineColor, opacity: 0.12 }),
+      svgEl('path', { d: lineD, fill: 'none', stroke: lineColor, 'stroke-width': 2.1, 'stroke-linejoin': 'round' }),
+      svgEl('circle', { cx: xOf(last.t).toFixed(1), cy: yOf(last.total).toFixed(1), r: 3.5, fill: lineColor }),
+      svgEl('text', { x: pad.left, y: H - 10, 'font-size': 11, fill: 'var(--muted)' }, pts[0].iso.slice(0, 7)),
+      svgEl('text', { x: W - pad.right, y: H - 10, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }, last.iso.slice(0, 7))
+    );
+    wrap.replaceChildren(svg);
+  }
+
+  function makeBarRow(name, valText, pctWidth, color, opts = {}) {
+    const cls = 'hbar-item' + (opts.onclick ? ' clickable' : '') + (opts.active ? ' active' : '');
+    return el('div', { className: cls, title: opts.title || undefined, onclick: opts.onclick || undefined },
+      el('div', { className: 'hbar-top' },
+        el('span', { className: 'hbar-name' }, name),
+        el('span', { className: 'hbar-val' }, valText)
+      ),
+      el('div', { className: 'hbar-track' },
+        el('div', { className: 'hbar-fill', style: `width:${pctWidth.toFixed(1)}%;background:${color}` })
+      )
+    );
+  }
+
+  function renderSideCard(items) {
+    const body = document.getElementById('sideBody');
+    const title = document.getElementById('sideTitle');
+    const sub = document.getElementById('sideSub');
+    document.querySelectorAll('#sideSeg button').forEach(b => b.classList.toggle('active', b.dataset.s === state.sideTab));
+    if (!items.length) { body.replaceChildren(el('div', { className: 'empty-inline' }, 'No rows to summarize.')); return; }
+
+    // In Cash Flow mode, breakdown shows outflows unless none exist
+    const pool = state.flowMode === 'cashflow' && items.some(i => i.amt < 0)
+      ? items.filter(i => i.amt < 0).map(i => ({ row: i.row, val: Math.abs(i.amt) }))
+      : items.map(i => ({ row: i.row, val: Math.abs(i.amt) }));
+    const barColor = state.flowMode === 'income' ? 'var(--income)' : 'var(--expense)';
+
+    if (state.sideTab === 'categories') {
+      title.textContent = state.flowMode === 'cashflow' ? 'Outflow by category' : 'Top categories';
+      sub.textContent = 'Click a category to filter.';
+      const map = new Map(); let grand = 0;
+      for (const it of pool) {
+        const k = it.row.category || 'Uncategorized';
+        map.set(k, (map.get(k) || 0) + it.val);
+        grand += it.val;
+      }
+      const list = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const maxV = Math.max(...list.map(x => x[1]), 1);
+      body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([raw, val]) => {
+        const label = state.privacyMask && raw !== 'Uncategorized' ? sessionCatAlias(raw) : raw;
+        const pct = grand ? Math.round((val / grand) * 100) : 0;
+        return makeBarRow(label, `${fmtMoney(val, 0)} · ${pct}%`, Math.max(2, (val / maxV) * 100), barColor, {
+          active: state.categoryFilter === raw,
+          onclick: () => {
+            state.categoryFilter = state.categoryFilter === raw ? null : raw;
+            state.page = 1;
+            renderAll();
+          }
+        });
+      })));
+      return;
+    }
+
+    if (state.sideTab === 'accounts') {
+      title.textContent = state.flowMode === 'cashflow' ? 'Outflow by account' : 'By account';
+      sub.textContent = 'Click an account to filter.';
+      const map = new Map(); let grand = 0;
+      for (const it of pool) {
+        const k = it.row.account || 'Unassigned';
+        map.set(k, (map.get(k) || 0) + it.val);
+        grand += it.val;
+      }
+      const list = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const maxV = Math.max(...list.map(x => x[1]), 1);
+      body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([raw, val]) => {
+        const label = state.privacyMask && raw !== 'Unassigned' ? sessionAcctAlias(raw) : raw;
+        const pct = grand ? Math.round((val / grand) * 100) : 0;
+        return makeBarRow(label, `${fmtMoney(val, 0)} · ${pct}%`, Math.max(2, (val / maxV) * 100), 'var(--income)', {
+          active: state.accountFilter === raw,
+          onclick: () => {
+            state.accountFilter = state.accountFilter === raw ? null : raw;
+            state.page = 1;
+            renderAll();
+          }
+        });
+      })));
+      return;
+    }
+
+    if (state.sideTab === 'merchants') {
+      title.textContent = state.flowMode === 'cashflow' ? 'Top payees (outflow)' : 'Top payees';
+      sub.textContent = 'Grouped by exact description/payee.';
+      const map = new Map();
+      for (const it of pool) {
+        const k = displayTitle(it.row);
+        const cur = map.get(k) || { sum: 0, count: 0 };
+        cur.sum += it.val; cur.count++;
+        map.set(k, cur);
+      }
+      const list = Array.from(map.entries()).sort((a, b) => b[1].sum - a[1].sum).slice(0, 8);
+      const maxV = Math.max(...list.map(x => x[1].sum), 1);
+      body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([name, info]) =>
+        makeBarRow(name, `${fmtMoney(info.sum, 0)}${info.count > 1 ? ` ×${info.count}` : ''}`, Math.max(2, (info.sum / maxV) * 100), barColor, { title: name })
+      )));
+      return;
+    }
+
+    title.textContent = 'Transaction size distribution';
+    sub.textContent = 'Share of dollars and count by size tier.';
+    const tiers = [
+      { label: `< ${state.currency}20`, test: a => a < 20, count: 0, sum: 0 },
+      { label: `${state.currency}20 – ${state.currency}50`, test: a => a >= 20 && a < 50, count: 0, sum: 0 },
+      { label: `${state.currency}50 – ${state.currency}100`, test: a => a >= 50 && a < 100, count: 0, sum: 0 },
+      { label: `${state.currency}100 – ${state.currency}250`, test: a => a >= 100 && a < 250, count: 0, sum: 0 },
+      { label: `${state.currency}250 – ${state.currency}1,000`, test: a => a >= 250 && a < 1000, count: 0, sum: 0 },
+      { label: `${state.currency}1,000+`, test: a => a >= 1000, count: 0, sum: 0 },
+    ];
+    for (const it of pool) {
+      const t = tiers.find(x => x.test(it.val));
+      if (t) { t.count++; t.sum += it.val; }
+    }
+    const maxS = Math.max(...tiers.map(t => t.sum), 1);
+    body.replaceChildren(el('div', { className: 'hbar-list' }, ...tiers.map(t =>
+      makeBarRow(t.label, `${fmtMoney(t.sum, 0)} · ${t.count} tx`, t.count ? Math.max(2, (t.sum / maxS) * 100) : 0, barColor)
+    )));
+  }
+
+  function renderTable(items) {
+    const hasCat = state.parsed.some(p => p.category);
+    const hasAcct = state.parsed.some(p => p.account);
+    const hasFlag = state.parsed.some(p => p.isPending || p.isTransfer);
+
+    const cols = [
+      { key: 'date', label: 'Date', cls: '' },
+      { key: 'title', label: 'Description / Payee', cls: '' },
+    ];
+    if (hasCat) cols.push({ key: 'category', label: 'Category', cls: '' });
+    if (hasAcct) cols.push({ key: 'account', label: 'Account', cls: '' });
+    if (hasFlag) cols.push({ key: 'flag', label: 'Note', cls: '' });
+    cols.push({ key: 'amount', label: 'Amount', cls: 'r' });
+
+    const head = document.getElementById('tableHead');
+    head.replaceChildren(...cols.map(c => {
+      const arrow = state.sortKey === c.key ? (state.sortDir === 'asc' ? ' ↑' : ' ↓') : '';
+      return el('th', {
+        className: c.cls || undefined,
+        onclick: () => {
+          if (state.sortKey === c.key) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          else { state.sortKey = c.key; state.sortDir = (c.key === 'date' || c.key === 'amount') ? 'desc' : 'asc'; }
+          state.page = 1;
+          renderTable(items);
+        }
+      }, c.label + arrow);
+    }));
+
+    const sorted = items.slice().sort((a, b) => {
+      const dir = state.sortDir === 'asc' ? 1 : -1;
+      if (state.sortKey === 'date') return (a.row.iso < b.row.iso ? -1 : a.row.iso > b.row.iso ? 1 : 0) * dir;
+      if (state.sortKey === 'amount') return (a.amt - b.amt) * dir;
+      const valOf = x => state.sortKey === 'title' ? displayTitle(x.row)
+        : state.sortKey === 'category' ? displayCategory(x.row)
+        : state.sortKey === 'account' ? displayAccount(x.row)
+        : (x.row.isPending ? 'pending' : x.row.isTransfer ? 'transfer' : '');
+      const va = valOf(a).toLowerCase(), vb = valOf(b).toLowerCase();
+      return (va < vb ? -1 : va > vb ? 1 : 0) * dir;
+    });
+
+    const ps = state.pageSize === 'all' ? sorted.length || 1 : state.pageSize;
+    const totalPages = Math.max(1, Math.ceil(sorted.length / ps));
+    if (state.page > totalPages) state.page = totalPages;
+    const start = (state.page - 1) * ps;
+    const slice = sorted.slice(start, start + ps);
+
+    const tbody = document.getElementById('tableBody');
+    if (!slice.length) {
+      tbody.replaceChildren(el('tr', null, el('td', { colspan: cols.length, className: 'empty-inline' }, 'No matching transactions.')));
+    } else {
+      tbody.replaceChildren(...slice.map(it => {
+        const t = displayTitle(it.row);
+        const titleDiv = el('div', { className: 'cell-title', title: t }, t);
+        titleDiv.onclick = () => titleDiv.classList.toggle('expanded');
+        const cells = [
+          el('td', { className: 'mono cell-muted', style: 'white-space:nowrap;' }, it.row.iso),
+          el('td', null, titleDiv),
+        ];
+        if (hasCat) {
+          cells.push(el('td', null, it.row.category
+            ? el('span', { className: 'tag-pill' }, displayCategory(it.row))
+            : el('span', { className: 'cell-muted' }, '—')));
+        }
+        if (hasAcct) {
+          cells.push(el('td', { className: 'cell-muted', style: 'white-space:nowrap;' }, displayAccount(it.row) || '—'));
+        }
+        if (hasFlag) {
+          const badge = it.row.isPending ? el('span', { className: 'tag-pill pending' }, 'Pending')
+            : it.row.isTransfer ? el('span', { className: 'tag-pill transfer' }, 'Transfer') : null;
+          cells.push(el('td', null, badge));
+        }
+        const amtCls = state.flowMode === 'expenses' ? 'amt-exp' : (it.amt > 0 ? 'amt-pos' : 'amt-exp');
+        const amtText = (state.flowMode === 'cashflow' && it.amt > 0 ? '+' : '') + fmtMoney(it.amt);
+        cells.push(el('td', { className: `r mono ${amtCls}`, style: 'white-space:nowrap;' }, amtText));
+        return el('tr', null, ...cells);
+      }));
+    }
+
+    document.getElementById('tableInfo').textContent = sorted.length
+      ? `Showing ${(start + 1).toLocaleString()}–${Math.min(start + ps, sorted.length).toLocaleString()} of ${sorted.length.toLocaleString()} · Page ${state.page}/${totalPages}`
+      : '0 rows';
+    document.getElementById('prevPage').disabled = state.page <= 1;
+    document.getElementById('nextPage').disabled = state.page >= totalPages;
+  }
+
+  // ---------------- Export Clean CSV ----------------
+  const exportModal = document.getElementById('exportModal');
+  function updateExportMeta() {
+    const mode = document.querySelector('input[name="exportMode"]:checked').value;
+    const useFiltered = document.getElementById('exportFiltered').checked;
+    const list = useFiltered ? getFilteredRows(false).map(x => x.row) : state.parsed;
+    const dropped = state.headers.filter(h => DROP_PII_COLS.has(h.toLowerCase().trim()));
+    const kept = ['Date', 'Amount'];
+    if (mode !== 'trend' && state.mapping.title >= 0) kept.splice(1, 0, 'Description');
+    if (state.mapping.category >= 0) kept.push('Category');
+    if (mode !== 'trend' && state.mapping.account >= 0) kept.push('Account');
+
+    let note = `Columns exported: ${kept.join(', ')}.`;
+    if (dropped.length) note += ` Dropped: ${dropped.join(', ')}.`;
+    if (mode === 'trend') note += ' Payee descriptions and account names omitted.';
+    document.getElementById('droppedNote').textContent = note;
+    document.getElementById('exportCount').textContent = `${list.length.toLocaleString()} rows`;
+    document.querySelectorAll('.export-option').forEach(el => el.classList.toggle('selected', el.dataset.mode === mode));
+  }
+
+  function downloadCleanCSV() {
+    const mode = document.querySelector('input[name="exportMode"]:checked').value;
+    const useFiltered = document.getElementById('exportFiltered').checked;
+    const list = useFiltered ? getFilteredRows(false).map(x => x.row) : state.parsed;
+    const { csv, filename } = buildCleanCSV(list, mode, state.mapping);
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    exportModal.classList.remove('open');
+  }
+
+  // ---------------- Generic Synthetic Sample Ledger ----------------
+  function buildSampleCSV() {
+    const rows = ['Date,Description,Category,Account,Amount,Status,Account Number'];
+    const nowY = 2026;
+    let seed = 2026;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    const merchants = [
+      ['Fresh Market Groceries', 'Groceries', 'Checking', -68, -145],
+      ['Corner Cafe', 'Dining', 'Credit Card', -7, -22],
+      ['Bistro Downtown', 'Dining', 'Credit Card', -34, -92],
+      ['City Electric & Gas', 'Utilities', 'Checking', -85, -165],
+      ['Fiber Internet Co', 'Utilities', 'Credit Card', -65, -65],
+      ['Transit Authority', 'Transit', 'Credit Card', -14, -48],
+      ['Hardware & Home Supply', 'Household', 'Credit Card', -24, -130],
+      ['Cloud Backup Service', 'Subscriptions', 'Credit Card', -10, -15],
+      ['Streaming Bundle', 'Subscriptions', 'Credit Card', -18, -24],
+      ['Local Pharmacy', 'Health', 'Credit Card', -15, -55],
+      ['Bookstore Online', 'Shopping', 'Credit Card', -19, -78],
+      ['Airline Ticket', 'Travel', 'Credit Card', -220, -540],
+    ];
+
+    for (let y = nowY - 1; y <= nowY; y++) {
+      const endM = y === nowY ? 11 : 12;
+      for (let m = 1; m <= endM; m++) {
+        const ym = `${y}-${String(m).padStart(2, '0')}`;
+        // Income (biweekly payroll)
+        rows.push(`${ym}-01,"Acme Corp Payroll",Income,Checking,2650.00,Posted,****4821`);
+        rows.push(`${ym}-15,"Acme Corp Payroll",Income,Checking,2650.00,Posted,****4821`);
+        // Rent
+        rows.push(`${ym}-02,"Oakwood Apartments",Housing,Checking,-1720.00,Posted,****4821`);
+        // Internal card transfer
+        rows.push(`${ym}-24,"Credit Card Payment - Thank You",Transfer,Checking,-1150.00,Posted,****4821`);
+        rows.push(`${ym}-24,"Credit Card Payment - Thank You",Transfer,Credit Card,1150.00,Posted,****9104`);
+        // Utilities
+        rows.push(`${ym}-09,"City Electric & Gas",Utilities,Checking,${(-90 - Math.round(rand() * 70)).toFixed(2)},Posted,****4821`);
+        rows.push(`${ym}-11,"Fiber Internet Co",Utilities,Credit Card,-65.00,Posted,****9104`);
+        // Variable spending
+        const count = 14 + Math.floor(rand() * 8);
+        for (let k = 0; k < count; k++) {
+          const item = merchants[Math.floor(rand() * merchants.length)];
+          if (item[1] === 'Travel' && rand() > 0.25) continue;
+          const day = String(1 + Math.floor(rand() * 27)).padStart(2, '0');
+          const amt = item[3] + rand() * (item[4] - item[3]);
+          const acctNum = item[2] === 'Checking' ? '****4821' : '****9104';
+          rows.push(`${ym}-${day},${csvEscape(item[0])},${item[1]},${item[2]},${amt.toFixed(2)},Posted,${acctNum}`);
+        }
+        // Occasional refund
+        if (rand() < 0.35) {
+          rows.push(`${ym}-20,"Retail Return Refund",Shopping,Credit Card,${(25 + rand() * 80).toFixed(2)},Posted,****9104`);
+        }
+      }
+    }
+    return rows.join('\n');
+  }
+
+  // ---------------- Event Wiring ----------------
+  const fileInput = document.getElementById('fileInput');
+  function readFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => loadCSVText(String(reader.result || ''), file.name, false);
+    reader.readAsText(file);
+  }
+
+  document.getElementById('openBtn').onclick = () => fileInput.click();
+  document.getElementById('landingOpenBtn').onclick = () => fileInput.click();
+  document.getElementById('sampleBtn').onclick = () => loadCSVText(buildSampleCSV(), 'sample-ledger.csv', true);
+  fileInput.onchange = e => { readFile(e.target.files && e.target.files[0]); fileInput.value = ''; };
+
+  let dragDepth = 0;
+  const landing = document.getElementById('landing');
+  const dragBanner = document.getElementById('dragBanner');
+  window.addEventListener('dragenter', e => {
+    e.preventDefault();
+    dragDepth++;
+    if (document.getElementById('dashboard').classList.contains('hidden')) landing.classList.add('drag-over');
+    else dragBanner.classList.add('show');
+  });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) { landing.classList.remove('drag-over'); dragBanner.classList.remove('show'); }
+  });
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    dragDepth = 0;
+    landing.classList.remove('drag-over');
+    dragBanner.classList.remove('show');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) readFile(file);
+  });
+
+  function syncGranularityButtons() {
+    document.querySelectorAll('#granularitySeg button').forEach(b => b.classList.toggle('active', b.dataset.g === state.granularity));
+  }
+  document.querySelectorAll('#granularitySeg button').forEach(b => {
+    b.onclick = () => { state.granularity = b.dataset.g; state.periodFilter = null; state.page = 1; syncGranularityButtons(); renderAll(); };
+  });
+  document.querySelectorAll('#metricSeg button').forEach(b => {
+    b.onclick = () => {
+      state.metric = b.dataset.m;
+      document.querySelectorAll('#metricSeg button').forEach(x => x.classList.toggle('active', x === b));
+      renderMainChart(getFilteredRows(true));
+    };
+  });
+  document.querySelectorAll('#sideSeg button').forEach(b => {
+    b.onclick = () => { state.sideTab = b.dataset.s; renderSideCard(getFilteredRows(false)); };
+  });
+
+  document.getElementById('flowMode').onchange = e => {
+    if (ALLOWED_FLOW_MODES.has(e.target.value)) { state.flowMode = e.target.value; state.page = 1; renderAll(); }
+  };
+  document.getElementById('currencySel').onchange = e => {
+    if (ALLOWED_CURRENCIES.has(e.target.value)) { state.currency = e.target.value; renderAll(); }
+  };
+
+  function bindChip(checkId, chipId, key) {
+    const chk = document.getElementById(checkId);
+    const chip = document.getElementById(chipId);
+    chk.onchange = () => { state[key] = chk.checked; chip.classList.toggle('active', chk.checked); state.page = 1; renderAll(); };
+  }
+  bindChip('excludeTransfers', 'transferChip', 'excludeTransfers');
+  bindChip('excludePending', 'pendingChip', 'excludePending');
+  bindChip('excludeZero', 'zeroChip', 'excludeZero');
+  bindChip('showTrend', 'trendChip', 'showTrend');
+  bindChip('privacyMask', 'privacyChip', 'privacyMask');
+
+  let searchTimer = null;
+  document.getElementById('searchInput').oninput = e => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.search = e.target.value; state.page = 1; renderAll(); }, 100);
+  };
+  document.getElementById('pageSize').onchange = e => {
+    state.pageSize = e.target.value === 'all' ? 'all' : parseInt(e.target.value, 10);
+    state.page = 1;
+    renderTable(getFilteredRows(false));
+  };
+  document.getElementById('prevPage').onclick = () => { state.page--; renderTable(getFilteredRows(false)); };
+  document.getElementById('nextPage').onclick = () => { state.page++; renderTable(getFilteredRows(false)); };
+
+  document.getElementById('mapBtn').onclick = () => document.getElementById('mapper').classList.toggle('open');
+  document.getElementById('exportBtn').onclick = () => { updateExportMeta(); exportModal.classList.add('open'); };
+  document.getElementById('closeExport').onclick = () => exportModal.classList.remove('open');
+  exportModal.onclick = e => { if (e.target === exportModal) exportModal.classList.remove('open'); };
+  document.querySelectorAll('input[name="exportMode"], #exportFiltered').forEach(el => el.addEventListener('change', updateExportMeta));
+  document.getElementById('doExport').onclick = downloadCleanCSV;
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') exportModal.classList.remove('open');
+    if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && !document.getElementById('dashboard').classList.contains('hidden')) {
+      e.preventDefault();
+      document.getElementById('searchInput').focus();
+    }
+  });
+})();
+</script>
+</body>
+</html>
