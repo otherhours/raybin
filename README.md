@@ -95,7 +95,7 @@ Configure `atlas.url` (HTTPS) or `atlas.launcher` in `~/.config/raybin/raycast/c
 
 ### Open Ledger Lens
 
-Opens [tools/ledger-lens/index.html](tools/ledger-lens/index.html) in your default browser. Ledger Lens is a standalone, zero-dependency, offline financial CSV/TSV visualizer with cash-flow charts, category/account/payee breakdowns, a privacy mask toggle, and clean CSV export (totals-only, redacted, or anonymized). No config or network access is required (`connect-src 'none'`).
+Opens [tools/ledger-lens/index.html](tools/ledger-lens/index.html) in your default browser. Ledger Lens is a standalone, zero-dependency, offline financial CSV/TSV visualizer with cash-flow charts, category/account/payee breakdowns, a privacy mask toggle, and clean CSV export (no-descriptions, redacted, or anonymized). No config or network access is required (`connect-src 'none'`).
 
 ### Private configuration (`~/.config/raybin/raycast/`)
 

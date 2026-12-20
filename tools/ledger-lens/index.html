@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none';">
 <title>Ledger Lens — Offline Financial CSV Visualizer</title>
 <style>
   :root {
@@ -786,8 +786,8 @@
     <label class="export-option selected" data-mode="trend">
       <input type="radio" name="exportMode" value="trend" checked>
       <div>
-        <strong>Totals / trend only (safest to share)</strong>
-        <span>Keeps only Date, Amount, and Category (if present). Drops descriptions, accounts, and IDs completely.</span>
+        <strong>Per-transaction trend data (no descriptions)</strong>
+        <span>Exports exact Date, Amount, and redacted Category per row—drops descriptions, accounts, and IDs. Individual rare date/amount pairs may still be recognizable.</span>
       </div>
     </label>
 
@@ -795,7 +795,7 @@
       <input type="radio" name="exportMode" value="scrub">
       <div>
         <strong>Redacted text</strong>
-        <span>Keeps descriptions and categories while regex-masking emails, phones, card/account/routing digit runs, and <span class="mono">#1234</span> reference IDs.</span>
+        <span>Keeps descriptions, categories, and accounts while regex-masking emails, phones, SSN/EIN, card/account digit runs, <span class="mono">#1234</span> IDs, short account tails, and P2P memo prefixes. <strong>Note:</strong> arbitrary names and street addresses are not automatically redacted.</span>
       </div>
     </label>
 
@@ -803,7 +803,7 @@
       <input type="radio" name="exportMode" value="dummy">
       <div>
         <strong>Anonymized dummy data</strong>
-        <span>Replaces descriptions, categories, and accounts with deterministic pseudonyms and jitters amounts ±25%.</span>
+        <span>Replaces descriptions, categories, and accounts with fresh per-export sequential aliases (<span class="mono">Payee_001</span>, <span class="mono">Cat_01</span>, <span class="mono">Acct_01</span>) and random ±25% amount jitter. Exact dates are preserved.</span>
       </div>
     </label>
 
@@ -857,8 +857,11 @@
     [/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g, '[EMAIL]'],
     [/\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/g, '[PHONE]'],
     [/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]'],
+    [/\b\d{2}-\d{7}\b/g, '[EIN]'],
     [/\b\d(?:[ -]?\d){7,18}\b/g, '[NUM]'],
     [/#\d{3,}/g, '#[ID]'],
+    [/\b((?:ending|acct|account|card)\s*(?:in\s*)?#?)\d{4,7}\b/gi, '$1[TAIL]'],
+    [/\b((?:zelle|venmo|paypal|cash\s*app)\s+(?:to|from)\s+)[A-Za-z][A-Za-z'’-]+(?:\s+[A-Za-z][A-Za-z'’-]+){0,2}/gi, '$1[PERSON]'],
   ];
   const TRANSFER_CAT_RE = /^(transfers?|credit card payments?|card payments?|internal transfers?|account transfers?)$/i;
   const TRANSFER_DESC_RE = /\b(internal transfer|transfer (to|from)|credit card payment|card payment|online payment thank you|payment - thank you|ach transfer)\b/i;
@@ -959,35 +962,91 @@
     return { headers, data, skippedPreamble: headerIdx };
   }
 
-  function csvEscape(val) {
-    const s = val == null ? '' : String(val);
+  function csvEscape(val, isNumeric = false) {
+    let s = val == null ? '' : String(val);
+    if (!isNumeric && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
 
-  // ---------------- Deterministic Offline Hash ----------------
-  function hashHex6(str) {
-    let h1 = 0xdeadbeef ^ 42, h2 = 0x41c6ce57 ^ 42;
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    const val = (h2 & 0x1fffff) * 4294967296 + (h1 >>> 0);
-    return val.toString(16).padStart(6, '0').slice(-6);
+  // ---------------- Anonymization & Redaction ----------------
+  function createAliasMap(prefix, pad) {
+    const map = new Map();
+    return value => {
+      const key = value == null ? '' : String(value);
+      if (!key) return '';
+      let alias = map.get(key);
+      if (!alias) {
+        alias = prefix + String(map.size + 1).padStart(pad, '0');
+        map.set(key, alias);
+      }
+      return alias;
+    };
   }
 
-  function jitterFactor(seed) {
-    const h = parseInt(hashHex6('amt:' + seed), 16) / 0xffffff;
-    return 0.75 + h * 0.5;
+  function randomJitterFactor() {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return 0.75 + (buf[0] / 0xffffffff) * 0.5;
+  }
+
+  let sessionPayeeAlias = createAliasMap('Payee_', 3);
+  let sessionCatAlias = createAliasMap('Cat_', 2);
+  let sessionAcctAlias = createAliasMap('Acct_', 2);
+  let sessionRowJitter = new Map();
+
+  function resetSessionMasks() {
+    sessionPayeeAlias = createAliasMap('Payee_', 3);
+    sessionCatAlias = createAliasMap('Cat_', 2);
+    sessionAcctAlias = createAliasMap('Acct_', 2);
+    sessionRowJitter = new Map();
+  }
+
+  function getSessionJitter(rowKey) {
+    let f = sessionRowJitter.get(rowKey);
+    if (f === undefined) {
+      f = randomJitterFactor();
+      sessionRowJitter.set(rowKey, f);
+    }
+    return f;
   }
 
   function scrubText(val) {
     let out = val || '';
     for (const [re, repl] of PII_PATTERNS) out = out.replace(re, repl);
     return out;
+  }
+
+  function buildCleanCSV(list, mode, mapping) {
+    const outHeaders = ['Date'];
+    if (mode !== 'trend' && mapping.title >= 0) outHeaders.push('Description');
+    outHeaders.push('Amount');
+    if (mapping.category >= 0) outHeaders.push('Category');
+    if (mode !== 'trend' && mapping.account >= 0) outHeaders.push('Account');
+
+    const payeeAlias = createAliasMap('Payee_', 3);
+    const catAlias = createAliasMap('Cat_', 2);
+    const acctAlias = createAliasMap('Acct_', 2);
+
+    const lines = [outHeaders.map(h => csvEscape(h)).join(',')];
+    for (const r of list) {
+      let amt = r.cashSigned;
+      if (mode === 'dummy') amt = Math.round(amt * randomJitterFactor() * 100) / 100;
+      const rowCells = [csvEscape(r.iso)];
+      if (mode !== 'trend' && mapping.title >= 0) {
+        rowCells.push(csvEscape(mode === 'dummy' ? payeeAlias(r.title) : scrubText(r.title)));
+      }
+      rowCells.push(csvEscape(amt.toFixed(2), true));
+      if (mapping.category >= 0) {
+        rowCells.push(csvEscape(mode === 'dummy' ? catAlias(r.category) : scrubText(r.category)));
+      }
+      if (mode !== 'trend' && mapping.account >= 0) {
+        rowCells.push(csvEscape(mode === 'dummy' ? acctAlias(r.account) : scrubText(r.account)));
+      }
+      lines.push(rowCells.join(','));
+    }
+    const suffix = mode === 'trend' ? 'no-descriptions' : mode === 'dummy' ? 'dummy' : 'redacted';
+    return { csv: lines.join('\n'), filename: `ledger-export.${suffix}.csv` };
   }
 
   // ---------------- Date, Currency & Amount Parsing ----------------
@@ -1231,6 +1290,7 @@
       state.accountFilter = null;
       state.search = '';
       state.page = 1;
+      resetSessionMasks();
       document.getElementById('searchInput').value = '';
       document.getElementById('currencySel').value = state.currency;
 
@@ -1404,15 +1464,15 @@
 
   function displayTitle(row) {
     if (!row.title) return '—';
-    return state.privacyMask ? 'Payee_' + hashHex6(row.title) : row.title;
+    return state.privacyMask ? sessionPayeeAlias(row.title) : row.title;
   }
   function displayCategory(row) {
     if (!row.category) return '';
-    return state.privacyMask ? 'Cat_' + hashHex6(row.category).slice(0, 4) : row.category;
+    return state.privacyMask ? sessionCatAlias(row.category) : row.category;
   }
   function displayAccount(row) {
     if (!row.account) return '';
-    return state.privacyMask ? 'Acct_' + hashHex6(row.account).slice(0, 4) : row.account;
+    return state.privacyMask ? sessionAcctAlias(row.account) : row.account;
   }
 
   function displayAmount(row) {
@@ -1423,7 +1483,7 @@
     } else if (state.flowMode === 'income') {
       if (a <= 0) return null;
     }
-    if (state.privacyMask) a = Math.round(a * jitterFactor(row.iso + '|' + row.idx) * 100) / 100;
+    if (state.privacyMask) a = Math.round(a * getSessionJitter(row.iso + '|' + row.idx) * 100) / 100;
     return a;
   }
 
@@ -1490,8 +1550,9 @@
     const skipped = state.rawRows.length - state.parsed.length;
     const sampleTag = state.isSample ? ' · synthetic sample' : '';
     const skipTag = skipped > 0 ? ` · ${skipped} skipped` : '';
+    const shownName = state.privacyMask ? 'Masked ledger' : state.fileName;
     document.getElementById('fileMeta').textContent =
-      `${state.fileName}${sampleTag} · ${state.parsed.length.toLocaleString()} transactions${skipTag}`;
+      `${shownName}${sampleTag} · ${state.parsed.length.toLocaleString()} transactions${skipTag}`;
 
     renderActiveFilters();
     renderKPIs(items);
@@ -1511,11 +1572,11 @@
     );
     if (state.periodFilter) nodes.push(makePill(periodLabel(state.periodFilter), () => { state.periodFilter = null; }));
     if (state.categoryFilter) {
-      const lbl = state.privacyMask ? 'Cat_' + hashHex6(state.categoryFilter).slice(0, 4) : state.categoryFilter;
+      const lbl = state.privacyMask ? sessionCatAlias(state.categoryFilter) : state.categoryFilter;
       nodes.push(makePill(lbl, () => { state.categoryFilter = null; }));
     }
     if (state.accountFilter) {
-      const lbl = state.privacyMask ? 'Acct_' + hashHex6(state.accountFilter).slice(0, 4) : state.accountFilter;
+      const lbl = state.privacyMask ? sessionAcctAlias(state.accountFilter) : state.accountFilter;
       nodes.push(makePill(lbl, () => { state.accountFilter = null; }));
     }
     box.replaceChildren(...nodes);
@@ -1624,7 +1685,7 @@
     }
     if (catMap.size && catTotal > 0) {
       const top = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1])[0];
-      const name = state.privacyMask ? 'Cat_' + hashHex6(top[0]).slice(0, 4) : top[0];
+      const name = state.privacyMask ? sessionCatAlias(top[0]) : top[0];
       parts.push(el('span', null, 'Top category: ', el('strong', null, name), ` (${Math.round((top[1] / catTotal) * 100)}%)`));
     }
 
@@ -1911,7 +1972,7 @@
       const list = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
       const maxV = Math.max(...list.map(x => x[1]), 1);
       body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([raw, val]) => {
-        const label = state.privacyMask && raw !== 'Uncategorized' ? 'Cat_' + hashHex6(raw).slice(0, 4) : raw;
+        const label = state.privacyMask && raw !== 'Uncategorized' ? sessionCatAlias(raw) : raw;
         const pct = grand ? Math.round((val / grand) * 100) : 0;
         return makeBarRow(label, `${fmtMoney(val, 0)} · ${pct}%`, Math.max(2, (val / maxV) * 100), barColor, {
           active: state.categoryFilter === raw,
@@ -1937,7 +1998,7 @@
       const list = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
       const maxV = Math.max(...list.map(x => x[1]), 1);
       body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([raw, val]) => {
-        const label = state.privacyMask && raw !== 'Unassigned' ? 'Acct_' + hashHex6(raw).slice(0, 4) : raw;
+        const label = state.privacyMask && raw !== 'Unassigned' ? sessionAcctAlias(raw) : raw;
         const pct = grand ? Math.round((val / grand) * 100) : 0;
         return makeBarRow(label, `${fmtMoney(val, 0)} · ${pct}%`, Math.max(2, (val / maxV) * 100), 'var(--income)', {
           active: state.accountFilter === raw,
@@ -2098,38 +2159,13 @@
     const mode = document.querySelector('input[name="exportMode"]:checked').value;
     const useFiltered = document.getElementById('exportFiltered').checked;
     const list = useFiltered ? getFilteredRows(false).map(x => x.row) : state.parsed;
+    const { csv, filename } = buildCleanCSV(list, mode, state.mapping);
 
-    const outHeaders = ['Date'];
-    if (mode !== 'trend' && state.mapping.title >= 0) outHeaders.push('Description');
-    outHeaders.push('Amount');
-    if (state.mapping.category >= 0) outHeaders.push('Category');
-    if (mode !== 'trend' && state.mapping.account >= 0) outHeaders.push('Account');
-
-    const lines = [outHeaders.map(csvEscape).join(',')];
-    for (const r of list) {
-      let amt = r.cashSigned;
-      if (mode === 'dummy') amt = Math.round(amt * jitterFactor(r.iso + '|' + r.idx) * 100) / 100;
-      const fields = [r.iso];
-      if (mode !== 'trend' && state.mapping.title >= 0) {
-        fields.push(mode === 'dummy' ? (r.title ? 'Payee_' + hashHex6(r.title) : '') : scrubText(r.title));
-      }
-      fields.push(amt.toFixed(2));
-      if (state.mapping.category >= 0) {
-        fields.push(mode === 'dummy' && r.category ? 'Cat_' + hashHex6(r.category).slice(0, 4) : r.category);
-      }
-      if (mode !== 'trend' && state.mapping.account >= 0) {
-        fields.push(mode === 'dummy' && r.account ? 'Acct_' + hashHex6(r.account).slice(0, 4) : scrubText(r.account));
-      }
-      lines.push(fields.map(csvEscape).join(','));
-    }
-
-    const baseName = (state.fileName || 'ledger').replace(/\.(csv|tsv|txt)$/i, '');
-    const suffix = mode === 'trend' ? 'totals-only' : mode === 'dummy' ? 'dummy' : 'redacted';
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${baseName}.${suffix}.csv`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
