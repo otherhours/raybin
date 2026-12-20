@@ -8,11 +8,20 @@ import vm from "node:vm";
 const scriptPath = fileURLToPath(new URL("../scripts/open-ledger-lens.sh", import.meta.url));
 const htmlPath = fileURLToPath(new URL("../tools/ledger-lens/index.html", import.meta.url));
 
+function extractInlineScript(html) {
+  const openTag = "<script>";
+  const closeTag = "</script>";
+  const start = html.indexOf(openTag);
+  assert.notEqual(start, -1, "index.html must contain an inline script");
+  const bodyStart = start + openTag.length;
+  const end = html.indexOf(closeTag, bodyStart);
+  assert.notEqual(end, -1, "index.html inline script must be closed");
+  return html.slice(bodyStart, end);
+}
+
 function loadHelpers() {
   const html = readFileSync(htmlPath, "utf8");
-  const match = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(match, "index.html must contain an inline script");
-  const inline = match[1];
+  const inline = extractInlineScript(html);
   const src = [
     inline.slice(inline.indexOf("const PII_PATTERNS"), inline.indexOf("const state")),
     inline.slice(inline.indexOf("function parseDelimited("), inline.indexOf("function fmtMoney(")),
@@ -26,13 +35,14 @@ test("open-ledger-lens.sh --check verifies index.html without opening a browser"
   assert.equal(res.status, 0, res.stderr);
 });
 
-test("Ledger Lens HTML is offline with strict CSP, no external URLs, and valid JS", () => {
+test("Ledger Lens HTML is offline with strict CSP, no external URLs, no innerHTML, and valid JS", () => {
   const html = readFileSync(htmlPath, "utf8");
   assert.match(html, /Content-Security-Policy[^>]*connect-src 'none'/);
-  assert.equal((html.match(/https?:\/\//g) || []).length, 0);
-  const match = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(match);
-  assert.doesNotThrow(() => new vm.Script(match[1]));
+  const urls = (html.match(/https?:\/\/[^\s"'<>]+/g) || []).filter((u) => u !== "http://www.w3.org/2000/svg");
+  assert.deepEqual(urls, []);
+  const inline = extractInlineScript(html);
+  assert.equal(inline.includes("innerHTML"), false, "inline script must not use innerHTML");
+  assert.doesNotThrow(() => new vm.Script(inline));
 });
 
 test("parses bank preamble, split Debit/Credit columns, DMY dates, and EUR currency", () => {

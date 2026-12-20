@@ -1177,8 +1177,40 @@
     return sign + state.currency + Math.round(abs);
   }
 
-  function escHtml(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ALLOWED_CURRENCIES = new Set(['$', '€', '£', '¥']);
+  const ALLOWED_FLOW_MODES = new Set(['cashflow', 'expenses', 'income', 'raw']);
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'className') node.className = v;
+        else if (k === 'title') node.title = v;
+        else if (k === 'style') node.style.cssText = v;
+        else if (k === 'onclick') node.onclick = v;
+        else node.setAttribute(k, String(v));
+      }
+    }
+    for (const child of children) {
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(typeof child === 'string' || typeof child === 'number'
+        ? document.createTextNode(String(child))
+        : child);
+    }
+    return node;
+  }
+
+  function svgEl(tag, attrs, text) {
+    const node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== null && v !== undefined && v !== false) node.setAttribute(k, String(v));
+      }
+    }
+    if (text !== undefined) node.textContent = String(text);
+    return node;
   }
 
   // ---------------- Load & Parse ----------------
@@ -1230,7 +1262,7 @@
     ];
     for (const [id, key, optional] of fields) {
       const sel = document.getElementById(id);
-      sel.innerHTML = '';
+      sel.replaceChildren();
       if (optional) {
         const opt = document.createElement('option');
         opt.value = '-1';
@@ -1431,7 +1463,15 @@
 
   // ---------------- Tooltip ----------------
   const tt = document.getElementById('tooltip');
-  function showTooltip(ev, html) { tt.innerHTML = html; tt.classList.add('show'); moveTooltip(ev); }
+  function showTooltip(ev, title, rows) {
+    const nodes = [el('div', { className: 'tt-title' }, title)];
+    for (const [k, v] of rows) {
+      nodes.push(el('div', { className: 'tt-row' }, el('span', null, k), el('span', null, v)));
+    }
+    tt.replaceChildren(...nodes);
+    tt.classList.add('show');
+    moveTooltip(ev);
+  }
   function moveTooltip(ev) {
     const pad = 12;
     let x = ev.clientX + 14, y = ev.clientY + 14;
@@ -1464,26 +1504,37 @@
 
   function renderActiveFilters() {
     const box = document.getElementById('activeFilters');
-    const pills = [];
-    if (state.periodFilter) pills.push(`<span class="filter-pill">${escHtml(periodLabel(state.periodFilter))} <button type="button" data-clear="period">×</button></span>`);
-    if (state.categoryFilter) pills.push(`<span class="filter-pill">${escHtml(state.privacyMask ? 'Cat_' + hashHex6(state.categoryFilter).slice(0, 4) : state.categoryFilter)} <button type="button" data-clear="cat">×</button></span>`);
-    if (state.accountFilter) pills.push(`<span class="filter-pill">${escHtml(state.privacyMask ? 'Acct_' + hashHex6(state.accountFilter).slice(0, 4) : state.accountFilter)} <button type="button" data-clear="acct">×</button></span>`);
-    box.innerHTML = pills.join(' ');
-    box.querySelectorAll('button').forEach(btn => {
-      btn.onclick = () => {
-        if (btn.dataset.clear === 'period') state.periodFilter = null;
-        if (btn.dataset.clear === 'cat') state.categoryFilter = null;
-        if (btn.dataset.clear === 'acct') state.accountFilter = null;
-        state.page = 1;
-        renderAll();
-      };
-    });
+    const nodes = [];
+    const makePill = (label, onClear) => el('span', { className: 'filter-pill' },
+      label + ' ',
+      el('button', { type: 'button', onclick: () => { onClear(); state.page = 1; renderAll(); } }, '×')
+    );
+    if (state.periodFilter) nodes.push(makePill(periodLabel(state.periodFilter), () => { state.periodFilter = null; }));
+    if (state.categoryFilter) {
+      const lbl = state.privacyMask ? 'Cat_' + hashHex6(state.categoryFilter).slice(0, 4) : state.categoryFilter;
+      nodes.push(makePill(lbl, () => { state.categoryFilter = null; }));
+    }
+    if (state.accountFilter) {
+      const lbl = state.privacyMask ? 'Acct_' + hashHex6(state.accountFilter).slice(0, 4) : state.accountFilter;
+      nodes.push(makePill(lbl, () => { state.accountFilter = null; }));
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  function kpiCard(label, value, sub, valClass = '') {
+    return el('div', { className: 'kpi' },
+      el('div', { className: 'kpi-label' }, label),
+      el('div', { className: 'kpi-value' + (valClass ? ' ' + valClass : '') }, value),
+      el('div', { className: 'kpi-sub' }, sub)
+    );
   }
 
   function renderKPIs(items) {
-    const el = document.getElementById('kpis');
+    const container = document.getElementById('kpis');
     if (!items.length) {
-      el.innerHTML = `<div class="kpi" style="grid-column:1/-1;"><div class="kpi-sub">No matching transactions for the current filters.</div></div>`;
+      container.replaceChildren(el('div', { className: 'kpi', style: 'grid-column:1/-1;' },
+        el('div', { className: 'kpi-sub' }, 'No matching transactions for the current filters.')
+      ));
       return;
     }
 
@@ -1491,39 +1542,20 @@
     const dates = items.map(i => i.row.iso).sort();
     const first = dates[0], last = dates[dates.length - 1];
     const monthsSpan = Math.max(1, (new Date(last).getFullYear() - new Date(first).getFullYear()) * 12 + (new Date(last).getMonth() - new Date(first).getMonth()) + 1);
+    const yrRange = `${first.slice(0, 4)}${first.slice(0, 4) === last.slice(0, 4) ? '' : '–' + last.slice(0, 4)}`;
 
     if (state.flowMode === 'cashflow' && state.hasBothFlows) {
       const income = items.filter(i => i.amt > 0).reduce((s, i) => s + i.amt, 0);
       const expense = items.filter(i => i.amt < 0).reduce((s, i) => s + Math.abs(i.amt), 0);
       const net = income - expense;
       const savingsRate = income > 0 ? Math.round((net / income) * 100) : null;
-      el.innerHTML = `
-        <div class="kpi">
-          <div class="kpi-label">Inflow</div>
-          <div class="kpi-value pos">${prefix}${fmtMoney(income, 0)}</div>
-          <div class="kpi-sub">${prefix}${fmtMoney(income / monthsSpan, 0)} / mo avg</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Outflow</div>
-          <div class="kpi-value neg">${prefix}${fmtMoney(expense, 0)}</div>
-          <div class="kpi-sub">${prefix}${fmtMoney(expense / monthsSpan, 0)} / mo avg</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Net cash flow</div>
-          <div class="kpi-value ${net >= 0 ? 'pos' : 'neg'}">${prefix}${fmtMoney(net, 0)}</div>
-          <div class="kpi-sub">${savingsRate !== null ? `${savingsRate}% savings rate` : `${prefix}${fmtMoney(net / monthsSpan, 0)} / mo`}</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Transactions</div>
-          <div class="kpi-value">${items.length.toLocaleString()}</div>
-          <div class="kpi-sub">${Math.round(items.length / monthsSpan)} / mo avg</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Date span</div>
-          <div class="kpi-value">${first.slice(0, 4)}${first.slice(0, 4) === last.slice(0, 4) ? '' : '–' + last.slice(0, 4)}</div>
-          <div class="kpi-sub">${monthsSpan} mo · ${first.slice(0, 7)} → ${last.slice(0, 7)}</div>
-        </div>
-      `;
+      container.replaceChildren(
+        kpiCard('Inflow', `${prefix}${fmtMoney(income, 0)}`, `${prefix}${fmtMoney(income / monthsSpan, 0)} / mo avg`, 'pos'),
+        kpiCard('Outflow', `${prefix}${fmtMoney(expense, 0)}`, `${prefix}${fmtMoney(expense / monthsSpan, 0)} / mo avg`, 'neg'),
+        kpiCard('Net cash flow', `${prefix}${fmtMoney(net, 0)}`, savingsRate !== null ? `${savingsRate}% savings rate` : `${prefix}${fmtMoney(net / monthsSpan, 0)} / mo`, net >= 0 ? 'pos' : 'neg'),
+        kpiCard('Transactions', items.length.toLocaleString(), `${Math.round(items.length / monthsSpan)} / mo avg`),
+        kpiCard('Date span', yrRange, `${monthsSpan} mo · ${first.slice(0, 7)} → ${last.slice(0, 7)}`)
+      );
       return;
     }
 
@@ -1540,39 +1572,20 @@
     let peakK = '', peakV = -Infinity;
     for (const [k, v] of byP) if (v > peakV) { peakV = v; peakK = k; }
 
-    el.innerHTML = `
-      <div class="kpi">
-        <div class="kpi-label">${state.flowMode === 'income' ? 'Total income' : state.flowMode === 'expenses' ? 'Total spend' : 'Net total'}</div>
-        <div class="kpi-value">${prefix}${fmtMoney(total, Math.abs(total) >= 1000 ? 0 : 2)}</div>
-        <div class="kpi-sub">${prefix}${fmtMoney(total / monthsSpan, 0)} / mo avg</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Transactions</div>
-        <div class="kpi-value">${items.length.toLocaleString()}</div>
-        <div class="kpi-sub">${byP.size} ${state.granularity}${byP.size === 1 ? '' : 's'} shown</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Average</div>
-        <div class="kpi-value">${prefix}${fmtMoney(avg)}</div>
-        <div class="kpi-sub">Median ${prefix}${fmtMoney(median)}</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Peak ${state.granularity}</div>
-        <div class="kpi-value">${escHtml(periodLabel(peakK))}</div>
-        <div class="kpi-sub">${prefix}${fmtMoney(peakV, 0)}</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Date span</div>
-        <div class="kpi-value">${first.slice(0, 4)}${first.slice(0, 4) === last.slice(0, 4) ? '' : '–' + last.slice(0, 4)}</div>
-        <div class="kpi-sub">${monthsSpan} mo · latest ${last}</div>
-      </div>
-    `;
+    const totalLabel = state.flowMode === 'income' ? 'Total income' : state.flowMode === 'expenses' ? 'Total spend' : 'Net total';
+    container.replaceChildren(
+      kpiCard(totalLabel, `${prefix}${fmtMoney(total, Math.abs(total) >= 1000 ? 0 : 2)}`, `${prefix}${fmtMoney(total / monthsSpan, 0)} / mo avg`),
+      kpiCard('Transactions', items.length.toLocaleString(), `${byP.size} ${state.granularity}${byP.size === 1 ? '' : 's'} shown`),
+      kpiCard('Average', `${prefix}${fmtMoney(avg)}`, `Median ${prefix}${fmtMoney(median)}`),
+      kpiCard(`Peak ${state.granularity}`, periodLabel(peakK), `${prefix}${fmtMoney(peakV, 0)}`),
+      kpiCard('Date span', yrRange, `${monthsSpan} mo · latest ${last}`)
+    );
   }
 
   function renderInsights(items, baseItems) {
-    const el = document.getElementById('insights');
-    if (items.length < 2) { el.classList.add('hidden'); return; }
-    el.classList.remove('hidden');
+    const container = document.getElementById('insights');
+    if (items.length < 2) { container.classList.add('hidden'); return; }
+    container.classList.remove('hidden');
 
     const parts = [];
     const buckets = groupByPeriod(baseItems);
@@ -1587,7 +1600,7 @@
         : slope > 0
           ? `trending up (~${fmtMoney(Math.abs(slope), 0)}/${state.granularity})`
           : `trending down (~${fmtMoney(Math.abs(slope), 0)}/${state.granularity})`;
-      parts.push(`<span>${label}: <strong>${dir}</strong></span>`);
+      parts.push(el('span', null, `${label}: `, el('strong', null, dir)));
     }
 
     // Largest outflow (or largest item)
@@ -1597,7 +1610,7 @@
       for (const it of expPool) if (Math.abs(it.amt) > Math.abs(maxIt.amt)) maxIt = it;
       const t = displayTitle(maxIt.row);
       const shortT = t.length > 30 ? t.slice(0, 29) + '…' : t;
-      parts.push(`<span>Largest${state.flowMode === 'cashflow' ? ' outflow' : ''}: <strong>${fmtMoney(Math.abs(maxIt.amt))}</strong> (${escHtml(shortT)})</span>`);
+      parts.push(el('span', null, `Largest${state.flowMode === 'cashflow' ? ' outflow' : ''}: `, el('strong', null, fmtMoney(Math.abs(maxIt.amt))), ` (${shortT})`));
     }
 
     // Top category share
@@ -1612,10 +1625,10 @@
     if (catMap.size && catTotal > 0) {
       const top = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1])[0];
       const name = state.privacyMask ? 'Cat_' + hashHex6(top[0]).slice(0, 4) : top[0];
-      parts.push(`<span>Top category: <strong>${escHtml(name)}</strong> (${Math.round((top[1] / catTotal) * 100)}%)</span>`);
+      parts.push(el('span', null, 'Top category: ', el('strong', null, name), ` (${Math.round((top[1] / catTotal) * 100)}%)`));
     }
 
-    el.innerHTML = parts.join('');
+    container.replaceChildren(...parts);
   }
 
   function groupByPeriod(items) {
@@ -1651,8 +1664,8 @@
     const legendEl = document.getElementById('mainLegend');
     const data = groupByPeriod(baseItems);
     if (!data.length) {
-      legendEl.innerHTML = '';
-      wrap.innerHTML = `<div class="empty-inline">No data to chart.</div>`;
+      legendEl.replaceChildren();
+      wrap.replaceChildren(el('div', { className: 'empty-inline' }, 'No data to chart.'));
       return;
     }
 
@@ -1667,30 +1680,33 @@
 
     if (isGrouped) {
       titleEl.textContent = `Cash flow by ${state.granularity}`;
-      legendEl.innerHTML = `
-        <span><i class="legend-dot" style="background:var(--income)"></i>Inflow</span>
-        <span><i class="legend-dot" style="background:var(--expense)"></i>Outflow</span>
-        ${state.showTrend ? `<span><i class="legend-dot" style="background:var(--ink-2);height:2px;vertical-align:3px"></i>Net</span>` : ''}
-      `;
+      const legendItems = [
+        el('span', null, el('i', { className: 'legend-dot', style: 'background:var(--income)' }), 'Inflow'),
+        el('span', null, el('i', { className: 'legend-dot', style: 'background:var(--expense)' }), 'Outflow'),
+      ];
+      if (state.showTrend) {
+        legendItems.push(el('span', null, el('i', { className: 'legend-dot', style: 'background:var(--ink-2);height:2px;vertical-align:3px' }), 'Net'));
+      }
+      legendEl.replaceChildren(...legendItems);
+
       const maxV = Math.max(1, ...data.flatMap(d => [d.income, d.expense]));
       const minV = state.showTrend ? Math.min(0, ...data.map(d => d.net)) : 0;
       const range = maxV - minV || 1;
       const yPos = v => pad.top + ch - ((v - minV) / range) * ch;
       const zeroY = yPos(0);
 
-      let gridSvg = '';
+      const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Cash flow chart' });
       for (let i = 0; i <= 4; i++) {
         const v = minV + (range * i) / 4;
         const y = yPos(v);
-        gridSvg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${y}" y2="${y}" stroke="${Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)'}" stroke-width="1"/>`;
-        gridSvg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--mono)">${fmtCompact(v)}</text>`;
+        svg.appendChild(svgEl('line', { x1: pad.left, x2: W - pad.right, y1: y, y2: y, stroke: Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)', 'stroke-width': 1 }));
+        svg.appendChild(svgEl('text', { x: pad.left - 10, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--mono)' }, fmtCompact(v)));
       }
 
       const barW = Math.max(2, Math.min(20, slotW * 0.34));
       const gap = Math.max(1, Math.min(4, slotW * 0.06));
-      let barsSvg = '';
-      let xLabelsSvg = '';
       const netPts = [];
+      const labels = [];
 
       data.forEach((d, i) => {
         const cx = pad.left + i * slotW + slotW / 2;
@@ -1701,29 +1717,30 @@
         const ih = Math.max(0, zeroY - yPos(d.income));
         const eh = Math.max(0, zeroY - yPos(d.expense));
 
-        barsSvg += `<rect class="bar-rect" data-i="${i}" x="${(cx - barW - gap / 2).toFixed(1)}" y="${yPos(d.income).toFixed(1)}" width="${barW.toFixed(1)}" height="${ih.toFixed(1)}" rx="2" fill="${inFill}"/>`;
-        barsSvg += `<rect class="bar-rect" data-i="${i}" x="${(cx + gap / 2).toFixed(1)}" y="${yPos(d.expense).toFixed(1)}" width="${barW.toFixed(1)}" height="${eh.toFixed(1)}" rx="2" fill="${exFill}"/>`;
-        // Invisible full-slot click target for easier clicking
-        barsSvg += `<rect class="bar-rect" data-i="${i}" x="${(pad.left + i * slotW).toFixed(1)}" y="${pad.top}" width="${slotW.toFixed(1)}" height="${ch}" fill="transparent"/>`;
+        const r1 = svgEl('rect', { class: 'bar-rect', 'data-i': i, x: (cx - barW - gap / 2).toFixed(1), y: yPos(d.income).toFixed(1), width: barW.toFixed(1), height: ih.toFixed(1), rx: 2, fill: inFill });
+        const r2 = svgEl('rect', { class: 'bar-rect', 'data-i': i, x: (cx + gap / 2).toFixed(1), y: yPos(d.expense).toFixed(1), width: barW.toFixed(1), height: eh.toFixed(1), rx: 2, fill: exFill });
+        const hit = svgEl('rect', { class: 'bar-rect', 'data-i': i, x: (pad.left + i * slotW).toFixed(1), y: pad.top, width: slotW.toFixed(1), height: ch, fill: 'transparent' });
+        svg.append(r1, r2, hit);
         netPts.push(`${cx.toFixed(1)},${yPos(d.net).toFixed(1)}`);
 
         if (i % labelStep === 0 || i === data.length - 1) {
-          xLabelsSvg += `<text x="${cx.toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="var(--muted)">${escHtml(d.label)}</text>`;
+          labels.push(svgEl('text', { x: cx.toFixed(1), y: H - 14, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, d.label));
         }
       });
 
-      const netSvg = state.showTrend && data.length >= 2
-        ? `<polyline points="${netPts.join(' ')}" fill="none" stroke="var(--ink-2)" stroke-width="1.8" stroke-linejoin="round" pointer-events="none" opacity="0.85"/>`
-        : '';
+      if (state.showTrend && data.length >= 2) {
+        svg.appendChild(svgEl('polyline', { points: netPts.join(' '), fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.8, 'stroke-linejoin': 'round', 'pointer-events': 'none', opacity: 0.85 }));
+      }
+      for (const l of labels) svg.appendChild(l);
 
-      wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash flow chart">${gridSvg}${barsSvg}${netSvg}${xLabelsSvg}</svg>`;
+      wrap.replaceChildren(svg);
       bindChartBars(wrap, data, true);
       return;
     }
 
     const metricLabel = state.metric === 'count' ? 'Transactions' : state.metric === 'avg' ? 'Average amount' : (state.flowMode === 'income' ? 'Income' : state.flowMode === 'expenses' ? 'Expenses' : 'Net');
     titleEl.textContent = `${metricLabel} by ${state.granularity}`;
-    legendEl.innerHTML = '';
+    legendEl.replaceChildren();
 
     const vals = data.map(d => d[state.metric]);
     const minV = Math.min(0, ...vals);
@@ -1732,19 +1749,18 @@
     const yPos = v => pad.top + ch - ((v - minV) / range) * ch;
     const zeroY = yPos(0);
 
-    let gridSvg = '';
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Spending chart' });
     for (let i = 0; i <= 4; i++) {
       const v = minV + (range * i) / 4;
       const y = yPos(v);
       const lbl = state.metric === 'count' ? Math.round(v).toLocaleString() : fmtCompact(v);
-      gridSvg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${y}" y2="${y}" stroke="${Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)'}" stroke-width="1"/>`;
-      gridSvg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--mono)">${lbl}</text>`;
+      svg.appendChild(svgEl('line', { x1: pad.left, x2: W - pad.right, y1: y, y2: y, stroke: Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: pad.left - 10, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--mono)' }, lbl));
     }
 
     const barW = Math.max(3, Math.min(44, slotW * 0.7));
     const useExpenseColor = state.flowMode === 'expenses';
-    let barsSvg = '';
-    let xLabelsSvg = '';
+    const labels = [];
 
     data.forEach((d, i) => {
       const v = vals[i];
@@ -1757,24 +1773,24 @@
       let fill = (useExpenseColor || negBar) ? 'var(--expense)' : 'var(--income)';
       if (dim) fill = (useExpenseColor || negBar) ? 'var(--expense-muted)' : 'var(--income-muted)';
       else if (sel) fill = 'var(--warm)';
-      barsSvg += `<rect class="bar-rect" data-i="${i}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2.5" fill="${fill}"/>`;
+      svg.appendChild(svgEl('rect', { class: 'bar-rect', 'data-i': i, x: x.toFixed(1), y: y.toFixed(1), width: barW.toFixed(1), height: h.toFixed(1), rx: 2.5, fill }));
 
       if (i % labelStep === 0 || i === data.length - 1) {
-        xLabelsSvg += `<text x="${(pad.left + i * slotW + slotW / 2).toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="var(--muted)">${escHtml(d.label)}</text>`;
+        labels.push(svgEl('text', { x: (pad.left + i * slotW + slotW / 2).toFixed(1), y: H - 14, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, d.label));
       }
     });
 
-    let trendSvg = '';
     if (state.showTrend && data.length >= 3) {
       const { slope, intercept } = linearRegression(vals);
       const x1 = pad.left + slotW / 2;
       const y1 = Math.max(pad.top, Math.min(H - pad.bottom, yPos(intercept)));
       const x2 = pad.left + (data.length - 1) * slotW + slotW / 2;
       const y2 = Math.max(pad.top, Math.min(H - pad.bottom, yPos(intercept + slope * (data.length - 1))));
-      trendSvg = `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.85" pointer-events="none"/>`;
+      svg.appendChild(svgEl('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), stroke: 'var(--ink-2)', 'stroke-width': 1.8, 'stroke-dasharray': '5 4', opacity: 0.85, 'pointer-events': 'none' }));
     }
+    for (const l of labels) svg.appendChild(l);
 
-    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Spending chart">${gridSvg}${barsSvg}${trendSvg}${xLabelsSvg}</svg>`;
+    wrap.replaceChildren(svg);
     bindChartBars(wrap, data, false);
   }
 
@@ -1783,20 +1799,18 @@
       const d = data[+rect.dataset.i];
       rect.addEventListener('mouseenter', ev => {
         if (grouped) {
-          showTooltip(ev, `
-            <div class="tt-title">${escHtml(d.label)}</div>
-            <div class="tt-row"><span>Inflow</span><span>${fmtMoney(d.income)}</span></div>
-            <div class="tt-row"><span>Outflow</span><span>${fmtMoney(d.expense)}</span></div>
-            <div class="tt-row"><span>Net</span><span>${fmtMoney(d.net)}</span></div>
-            <div class="tt-row"><span>Transactions</span><span>${d.count}</span></div>
-          `);
+          showTooltip(ev, d.label, [
+            ['Inflow', fmtMoney(d.income)],
+            ['Outflow', fmtMoney(d.expense)],
+            ['Net', fmtMoney(d.net)],
+            ['Transactions', d.count.toLocaleString()],
+          ]);
         } else {
-          showTooltip(ev, `
-            <div class="tt-title">${escHtml(d.label)}</div>
-            <div class="tt-row"><span>Total</span><span>${fmtMoney(d.sum)}</span></div>
-            <div class="tt-row"><span>Transactions</span><span>${d.count}</span></div>
-            <div class="tt-row"><span>Average</span><span>${fmtMoney(d.avg)}</span></div>
-          `);
+          showTooltip(ev, d.label, [
+            ['Total', fmtMoney(d.sum)],
+            ['Transactions', d.count.toLocaleString()],
+            ['Average', fmtMoney(d.avg)],
+          ]);
         }
       });
       rect.addEventListener('mousemove', moveTooltip);
@@ -1815,7 +1829,7 @@
     const title = document.getElementById('cumTitle');
     title.textContent = state.flowMode === 'cashflow' ? 'Cumulative net cash flow' : state.flowMode === 'expenses' ? 'Cumulative spend' : 'Cumulative total';
 
-    if (items.length < 2) { wrap.innerHTML = `<div class="empty-inline">Need at least 2 transactions.</div>`; return; }
+    if (items.length < 2) { wrap.replaceChildren(el('div', { className: 'empty-inline' }, 'Need at least 2 transactions.')); return; }
 
     const byDate = new Map();
     for (const it of items) byDate.set(it.row.iso, (byDate.get(it.row.iso) || 0) + it.amt);
@@ -1835,12 +1849,12 @@
     const xOf = t => pad.left + ((t - minT) / tRange) * cw;
     const yOf = v => pad.top + ch - ((v - minV) / vRange) * ch;
 
-    let grid = '';
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Cumulative chart' });
     for (let i = 0; i <= 3; i++) {
       const v = minV + (vRange * i) / 3;
       const y = yOf(v);
-      grid += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${y}" y2="${y}" stroke="${Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)'}" stroke-width="1"/>`;
-      grid += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--mono)">${fmtCompact(v)}</text>`;
+      svg.appendChild(svgEl('line', { x1: pad.left, x2: W - pad.right, y1: y, y2: y, stroke: Math.abs(v) < 0.01 ? 'var(--border-strong)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: pad.left - 8, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)', 'font-family': 'var(--mono)' }, fmtCompact(v)));
     }
 
     const lineColor = state.flowMode === 'expenses' ? 'var(--expense)' : 'var(--income)';
@@ -1849,16 +1863,27 @@
     const areaD = lineD + ` L${xOf(pts[pts.length - 1].t).toFixed(1)},${zeroY.toFixed(1)} L${xOf(pts[0].t).toFixed(1)},${zeroY.toFixed(1)} Z`;
     const last = pts[pts.length - 1];
 
-    wrap.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative chart">
-        ${grid}
-        <path d="${areaD}" fill="${lineColor}" opacity="0.12"/>
-        <path d="${lineD}" fill="none" stroke="${lineColor}" stroke-width="2.1" stroke-linejoin="round"/>
-        <circle cx="${xOf(last.t).toFixed(1)}" cy="${yOf(last.total).toFixed(1)}" r="3.5" fill="${lineColor}"/>
-        <text x="${pad.left}" y="${H - 10}" font-size="11" fill="var(--muted)">${pts[0].iso.slice(0, 7)}</text>
-        <text x="${W - pad.right}" y="${H - 10}" text-anchor="end" font-size="11" fill="var(--muted)">${last.iso.slice(0, 7)}</text>
-      </svg>
-    `;
+    svg.append(
+      svgEl('path', { d: areaD, fill: lineColor, opacity: 0.12 }),
+      svgEl('path', { d: lineD, fill: 'none', stroke: lineColor, 'stroke-width': 2.1, 'stroke-linejoin': 'round' }),
+      svgEl('circle', { cx: xOf(last.t).toFixed(1), cy: yOf(last.total).toFixed(1), r: 3.5, fill: lineColor }),
+      svgEl('text', { x: pad.left, y: H - 10, 'font-size': 11, fill: 'var(--muted)' }, pts[0].iso.slice(0, 7)),
+      svgEl('text', { x: W - pad.right, y: H - 10, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }, last.iso.slice(0, 7))
+    );
+    wrap.replaceChildren(svg);
+  }
+
+  function makeBarRow(name, valText, pctWidth, color, opts = {}) {
+    const cls = 'hbar-item' + (opts.onclick ? ' clickable' : '') + (opts.active ? ' active' : '');
+    return el('div', { className: cls, title: opts.title || undefined, onclick: opts.onclick || undefined },
+      el('div', { className: 'hbar-top' },
+        el('span', { className: 'hbar-name' }, name),
+        el('span', { className: 'hbar-val' }, valText)
+      ),
+      el('div', { className: 'hbar-track' },
+        el('div', { className: 'hbar-fill', style: `width:${pctWidth.toFixed(1)}%;background:${color}` })
+      )
+    );
   }
 
   function renderSideCard(items) {
@@ -1866,7 +1891,7 @@
     const title = document.getElementById('sideTitle');
     const sub = document.getElementById('sideSub');
     document.querySelectorAll('#sideSeg button').forEach(b => b.classList.toggle('active', b.dataset.s === state.sideTab));
-    if (!items.length) { body.innerHTML = `<div class="empty-inline">No rows to summarize.</div>`; return; }
+    if (!items.length) { body.replaceChildren(el('div', { className: 'empty-inline' }, 'No rows to summarize.')); return; }
 
     // In Cash Flow mode, breakdown shows outflows unless none exist
     const pool = state.flowMode === 'cashflow' && items.some(i => i.amt < 0)
@@ -1885,25 +1910,18 @@
       }
       const list = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
       const maxV = Math.max(...list.map(x => x[1]), 1);
-      body.innerHTML = `<div class="hbar-list">${list.map(([raw, val]) => {
+      body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([raw, val]) => {
         const label = state.privacyMask && raw !== 'Uncategorized' ? 'Cat_' + hashHex6(raw).slice(0, 4) : raw;
         const pct = grand ? Math.round((val / grand) * 100) : 0;
-        return `
-          <div class="hbar-item clickable ${state.categoryFilter === raw ? 'active' : ''}" data-cat="${escHtml(raw)}">
-            <div class="hbar-top">
-              <span class="hbar-name">${escHtml(label)}</span>
-              <span class="hbar-val">${fmtMoney(val, 0)} · ${pct}%</span>
-            </div>
-            <div class="hbar-track"><div class="hbar-fill" style="width:${Math.max(2, (val / maxV) * 100).toFixed(1)}%;background:${barColor}"></div></div>
-          </div>`;
-      }).join('')}</div>`;
-      body.querySelectorAll('.hbar-item').forEach(el => {
-        el.onclick = () => {
-          state.categoryFilter = state.categoryFilter === el.dataset.cat ? null : el.dataset.cat;
-          state.page = 1;
-          renderAll();
-        };
-      });
+        return makeBarRow(label, `${fmtMoney(val, 0)} · ${pct}%`, Math.max(2, (val / maxV) * 100), barColor, {
+          active: state.categoryFilter === raw,
+          onclick: () => {
+            state.categoryFilter = state.categoryFilter === raw ? null : raw;
+            state.page = 1;
+            renderAll();
+          }
+        });
+      })));
       return;
     }
 
@@ -1918,25 +1936,18 @@
       }
       const list = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
       const maxV = Math.max(...list.map(x => x[1]), 1);
-      body.innerHTML = `<div class="hbar-list">${list.map(([raw, val]) => {
+      body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([raw, val]) => {
         const label = state.privacyMask && raw !== 'Unassigned' ? 'Acct_' + hashHex6(raw).slice(0, 4) : raw;
         const pct = grand ? Math.round((val / grand) * 100) : 0;
-        return `
-          <div class="hbar-item clickable ${state.accountFilter === raw ? 'active' : ''}" data-acct="${escHtml(raw)}">
-            <div class="hbar-top">
-              <span class="hbar-name">${escHtml(label)}</span>
-              <span class="hbar-val">${fmtMoney(val, 0)} · ${pct}%</span>
-            </div>
-            <div class="hbar-track"><div class="hbar-fill" style="width:${Math.max(2, (val / maxV) * 100).toFixed(1)}%;background:var(--income)"></div></div>
-          </div>`;
-      }).join('')}</div>`;
-      body.querySelectorAll('.hbar-item').forEach(el => {
-        el.onclick = () => {
-          state.accountFilter = state.accountFilter === el.dataset.acct ? null : el.dataset.acct;
-          state.page = 1;
-          renderAll();
-        };
-      });
+        return makeBarRow(label, `${fmtMoney(val, 0)} · ${pct}%`, Math.max(2, (val / maxV) * 100), 'var(--income)', {
+          active: state.accountFilter === raw,
+          onclick: () => {
+            state.accountFilter = state.accountFilter === raw ? null : raw;
+            state.page = 1;
+            renderAll();
+          }
+        });
+      })));
       return;
     }
 
@@ -1952,14 +1963,9 @@
       }
       const list = Array.from(map.entries()).sort((a, b) => b[1].sum - a[1].sum).slice(0, 8);
       const maxV = Math.max(...list.map(x => x[1].sum), 1);
-      body.innerHTML = `<div class="hbar-list">${list.map(([name, info]) => `
-        <div class="hbar-item" title="${escHtml(name)}">
-          <div class="hbar-top">
-            <span class="hbar-name">${escHtml(name)}</span>
-            <span class="hbar-val">${fmtMoney(info.sum, 0)}${info.count > 1 ? ` ×${info.count}` : ''}</span>
-          </div>
-          <div class="hbar-track"><div class="hbar-fill" style="width:${Math.max(2, (info.sum / maxV) * 100).toFixed(1)}%;background:${barColor}"></div></div>
-        </div>`).join('')}</div>`;
+      body.replaceChildren(el('div', { className: 'hbar-list' }, ...list.map(([name, info]) =>
+        makeBarRow(name, `${fmtMoney(info.sum, 0)}${info.count > 1 ? ` ×${info.count}` : ''}`, Math.max(2, (info.sum / maxV) * 100), barColor, { title: name })
+      )));
       return;
     }
 
@@ -1978,14 +1984,9 @@
       if (t) { t.count++; t.sum += it.val; }
     }
     const maxS = Math.max(...tiers.map(t => t.sum), 1);
-    body.innerHTML = `<div class="hbar-list">${tiers.map(t => `
-      <div class="hbar-item">
-        <div class="hbar-top">
-          <span class="hbar-name">${t.label}</span>
-          <span class="hbar-val">${fmtMoney(t.sum, 0)} · ${t.count} tx</span>
-        </div>
-        <div class="hbar-track"><div class="hbar-fill" style="width:${t.count ? Math.max(2, (t.sum / maxS) * 100).toFixed(1) : 0}%;background:${barColor}"></div></div>
-      </div>`).join('')}</div>`;
+    body.replaceChildren(el('div', { className: 'hbar-list' }, ...tiers.map(t =>
+      makeBarRow(t.label, `${fmtMoney(t.sum, 0)} · ${t.count} tx`, t.count ? Math.max(2, (t.sum / maxS) * 100) : 0, barColor)
+    )));
   }
 
   function renderTable(items) {
@@ -2003,19 +2004,18 @@
     cols.push({ key: 'amount', label: 'Amount', cls: 'r' });
 
     const head = document.getElementById('tableHead');
-    head.innerHTML = cols.map(c => {
+    head.replaceChildren(...cols.map(c => {
       const arrow = state.sortKey === c.key ? (state.sortDir === 'asc' ? ' ↑' : ' ↓') : '';
-      return `<th class="${c.cls}" data-sort="${c.key}">${c.label}${arrow}</th>`;
-    }).join('');
-    head.querySelectorAll('th').forEach(th => {
-      th.onclick = () => {
-        const k = th.dataset.sort;
-        if (state.sortKey === k) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
-        else { state.sortKey = k; state.sortDir = (k === 'date' || k === 'amount') ? 'desc' : 'asc'; }
-        state.page = 1;
-        renderTable(items);
-      };
-    });
+      return el('th', {
+        className: c.cls || undefined,
+        onclick: () => {
+          if (state.sortKey === c.key) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          else { state.sortKey = c.key; state.sortDir = (c.key === 'date' || c.key === 'amount') ? 'desc' : 'asc'; }
+          state.page = 1;
+          renderTable(items);
+        }
+      }, c.label + arrow);
+    }));
 
     const sorted = items.slice().sort((a, b) => {
       const dir = state.sortDir === 'asc' ? 1 : -1;
@@ -2037,27 +2037,34 @@
 
     const tbody = document.getElementById('tableBody');
     if (!slice.length) {
-      tbody.innerHTML = `<tr><td colspan="${cols.length}" class="empty-inline">No matching transactions.</td></tr>`;
+      tbody.replaceChildren(el('tr', null, el('td', { colspan: cols.length, className: 'empty-inline' }, 'No matching transactions.')));
     } else {
-      tbody.innerHTML = slice.map(it => {
+      tbody.replaceChildren(...slice.map(it => {
         const t = displayTitle(it.row);
+        const titleDiv = el('div', { className: 'cell-title', title: t }, t);
+        titleDiv.onclick = () => titleDiv.classList.toggle('expanded');
         const cells = [
-          `<td class="mono cell-muted" style="white-space:nowrap;">${it.row.iso}</td>`,
-          `<td><div class="cell-title" title="${escHtml(t)}">${escHtml(t)}</div></td>`,
+          el('td', { className: 'mono cell-muted', style: 'white-space:nowrap;' }, it.row.iso),
+          el('td', null, titleDiv),
         ];
-        if (hasCat) cells.push(`<td>${it.row.category ? `<span class="tag-pill">${escHtml(displayCategory(it.row))}</span>` : '<span class="cell-muted">—</span>'}</td>`);
-        if (hasAcct) cells.push(`<td class="cell-muted" style="white-space:nowrap;">${escHtml(displayAccount(it.row) || '—')}</td>`);
+        if (hasCat) {
+          cells.push(el('td', null, it.row.category
+            ? el('span', { className: 'tag-pill' }, displayCategory(it.row))
+            : el('span', { className: 'cell-muted' }, '—')));
+        }
+        if (hasAcct) {
+          cells.push(el('td', { className: 'cell-muted', style: 'white-space:nowrap;' }, displayAccount(it.row) || '—'));
+        }
         if (hasFlag) {
-          const badge = it.row.isPending ? `<span class="tag-pill pending">Pending</span>`
-            : it.row.isTransfer ? `<span class="tag-pill transfer">Transfer</span>` : '';
-          cells.push(`<td>${badge}</td>`);
+          const badge = it.row.isPending ? el('span', { className: 'tag-pill pending' }, 'Pending')
+            : it.row.isTransfer ? el('span', { className: 'tag-pill transfer' }, 'Transfer') : null;
+          cells.push(el('td', null, badge));
         }
         const amtCls = state.flowMode === 'expenses' ? 'amt-exp' : (it.amt > 0 ? 'amt-pos' : 'amt-exp');
         const amtText = (state.flowMode === 'cashflow' && it.amt > 0 ? '+' : '') + fmtMoney(it.amt);
-        cells.push(`<td class="r mono ${amtCls}" style="white-space:nowrap;">${amtText}</td>`);
-        return `<tr>${cells.join('')}</tr>`;
-      }).join('');
-      tbody.querySelectorAll('.cell-title').forEach(el => el.onclick = () => el.classList.toggle('expanded'));
+        cells.push(el('td', { className: `r mono ${amtCls}`, style: 'white-space:nowrap;' }, amtText));
+        return el('tr', null, ...cells);
+      }));
     }
 
     document.getElementById('tableInfo').textContent = sorted.length
@@ -2240,8 +2247,12 @@
     b.onclick = () => { state.sideTab = b.dataset.s; renderSideCard(getFilteredRows(false)); };
   });
 
-  document.getElementById('flowMode').onchange = e => { state.flowMode = e.target.value; state.page = 1; renderAll(); };
-  document.getElementById('currencySel').onchange = e => { state.currency = e.target.value; renderAll(); };
+  document.getElementById('flowMode').onchange = e => {
+    if (ALLOWED_FLOW_MODES.has(e.target.value)) { state.flowMode = e.target.value; state.page = 1; renderAll(); }
+  };
+  document.getElementById('currencySel').onchange = e => {
+    if (ALLOWED_CURRENCIES.has(e.target.value)) { state.currency = e.target.value; renderAll(); }
+  };
 
   function bindChip(checkId, chipId, key) {
     const chk = document.getElementById(checkId);
