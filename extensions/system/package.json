@@ -109,7 +109,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "tsx": "^4.23.16",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   },
   "engines": {
     "node": ">=22.22.2"
