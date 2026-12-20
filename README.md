@@ -15,7 +15,7 @@ Standalone Script Commands in [scripts/](scripts/) share private configuration f
 - **System:** [Cursor Settings](scripts/repair-cursor.sh), [Karabiner Drift](scripts/karabiner-drift.sh), [Apply App Icons](scripts/apply-app-icons.sh)
 - **Security:** [Scan Secrets](scripts/scan-secrets.sh) (preset dropdown backed by [tools/scanner](tools/scanner/))
 - **Media:** [Download Video](scripts/download-video.sh), [Download Watch Later](scripts/download-watch-later.sh) (backed by [tools/youtube-dl](tools/youtube-dl/)), [Music Tools](scripts/music.sh) (backed by [tools/music](tools/music/))
-- **Tools:** [Desktop Cleanup](scripts/desktop-cleanup.sh) (backed by [tools/cleanup](tools/cleanup/)), [Review ChatGPT Export](scripts/review-chatgpt.sh) (backed by [tools/chatgpt](tools/chatgpt/))
+- **Tools:** [Desktop Cleanup](scripts/desktop-cleanup.sh) (backed by [tools/cleanup](tools/cleanup/)), [Review ChatGPT Export](scripts/review-chatgpt.sh) (backed by [tools/chatgpt](tools/chatgpt/)), [Open Ledger Lens](scripts/open-ledger-lens.sh) (backed by [tools/ledger-lens](tools/ledger-lens/))
 
 All Script Commands support `--check` for non-mutating validation. Mutating commands default to safe check/dry-run modes.
 
@@ -92,6 +92,10 @@ Raybin requests a macOS notification on success or failure. To watch progress or
 ### Open Atlas
 
 Configure `atlas.url` (HTTPS) or `atlas.launcher` in `~/.config/raybin/raycast/config.json`, or put your HTTPS URL on one line in `~/.config/raybin/raycast/atlas-url`. Exported `ATLAS_URL` and `ATLAS_LAUNCHER` take precedence, and `~/.local/bin/atlas` is used as a generic local fallback.
+
+### Open Ledger Lens
+
+Opens [tools/ledger-lens/index.html](tools/ledger-lens/index.html) in your default browser. Ledger Lens is a standalone, zero-dependency, offline financial CSV/TSV visualizer with cash-flow charts, category/account/payee breakdowns, a privacy mask toggle, and clean CSV export (totals-only, redacted, or anonymized). No config or network access is required (`connect-src 'none'`).
 
 ### Private configuration (`~/.config/raybin/raycast/`)
 
