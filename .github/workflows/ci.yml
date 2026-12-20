@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify-scripts:
+    name: Verify scripts & tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/cleanup/package-lock.json
+
+      - name: Check shell syntax
+        run: |
+          for s in scripts/*.sh bin/raybin-config; do
+            sh -n "$s"
+          done
+
+      - name: Lint shell scripts
+        run: shellcheck --severity=error scripts/*.sh bin/raybin-config extensions/system/assets/runner-report.sh
+
+      - name: Run script tests
+        run: node --test --test-reporter=spec tests/*.test.mjs
+
+      - name: Run chatgpt tool tests
+        run: npm test --prefix tools/chatgpt
+
+      - name: Install & test cleanup tool
+        run: |
+          npm ci --no-fund --no-audit --prefix tools/cleanup
+          npm test --prefix tools/cleanup
+
+  verify-extension:
+    name: Verify extension (${{ matrix.extension }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        extension: [files, system, music]
+    defaults:
+      run:
+        working-directory: extensions/${{ matrix.extension }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extensions/${{ matrix.extension }}/package-lock.json
+
+      - name: Check extension shell script syntax
+        if: matrix.extension == 'system'
+        run: sh -n assets/runner-report.sh
+
+      - name: Install dependencies
+        run: npm ci --no-fund --no-audit
+
+      - name: Run extension tests
+        run: node --import tsx --test --test-reporter=spec tests/*.test.*
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Bundle extension
+        run: npm run bundle
+
+      - name: Upload rayext artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: raybin-${{ matrix.extension }}
+          path: extensions/${{ matrix.extension }}/raybin-${{ matrix.extension }}.rayext
+          retention-days: 7
+          if-no-files-found: error
