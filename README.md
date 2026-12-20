@@ -97,6 +97,8 @@ Configure `atlas.url` (HTTPS) or `atlas.launcher` in `~/.config/raybin/raycast/c
 
 Opens [tools/ledger-lens/index.html](tools/ledger-lens/index.html) in your default browser. Ledger Lens is a standalone, zero-dependency, offline financial CSV/TSV visualizer with cash-flow charts, category/account/payee breakdowns, a privacy mask toggle, and clean CSV export (no-descriptions, redacted, or anonymized). No config or network access is required (`connect-src 'none'`).
 
+For terminal or batch use, [tools/scrub-csv/scrub_csv.py](tools/scrub-csv/scrub_csv.py) provides the same scrubbing and pseudonymization logic with only the Python standard library (`python3 tools/scrub-csv/scrub_csv.py input.csv --mode no-descriptions|redacted|dummy`).
+
 ### Private configuration (`~/.config/raybin/raycast/`)
 
 This repository is public and contains no personal paths, hostnames, secrets, or vendor team IDs. Put machine-specific settings in `~/.config/raybin/raycast/`:
