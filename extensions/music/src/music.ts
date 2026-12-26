@@ -28,28 +28,28 @@ export interface FlowGroup {
   tracks: DiscoveryTrack[];
 }
 
-const GENRE_PLAYLIST_NAMES: Record<string, string> = {
-  pop: "Main Character Pop",
-  "rap/hip hop": "Cipher & Smoke",
-  hiphop: "Cipher & Smoke",
-  "hip hop": "Cipher & Smoke",
-  rock: "Full Stack Rock",
-  dance: "Floor Never Closes",
-  "r&b": "Soft Lights R&B",
-  alternative: "Left of the Dial",
-  electro: "Neon After Hours",
-  electronic: "Neon After Hours",
-  folk: "Front Porch Folk",
-  reggae: "Sunshine Pressure",
-  jazz: "After Hours Jazz",
-  country: "Two-Lane Country",
-  classical: "Quiet Concert Hall",
-  metal: "Teeth of Metal",
-  blues: "Bottleneck Blues",
-  soul: "Pocket Full of Groove",
-  funk: "Pocket Full of Groove",
-  unknown: "Genre? What Genre?",
-};
+const GENRE_PLAYLIST_NAMES = new Map<string, string>([
+  ["pop", "Main Character Pop"],
+  ["rap/hip hop", "Cipher & Smoke"],
+  ["hiphop", "Cipher & Smoke"],
+  ["hip hop", "Cipher & Smoke"],
+  ["rock", "Full Stack Rock"],
+  ["dance", "Floor Never Closes"],
+  ["r&b", "Soft Lights R&B"],
+  ["alternative", "Left of the Dial"],
+  ["electro", "Neon After Hours"],
+  ["electronic", "Neon After Hours"],
+  ["folk", "Front Porch Folk"],
+  ["reggae", "Sunshine Pressure"],
+  ["jazz", "After Hours Jazz"],
+  ["country", "Two-Lane Country"],
+  ["classical", "Quiet Concert Hall"],
+  ["metal", "Teeth of Metal"],
+  ["blues", "Bottleneck Blues"],
+  ["soul", "Pocket Full of Groove"],
+  ["funk", "Pocket Full of Groove"],
+  ["unknown", "Genre? What Genre?"],
+]);
 
 export function playlistTitleForGenre(
   genre: string,
@@ -57,7 +57,7 @@ export function playlistTitleForGenre(
 ): string {
   const trimmed = (genre || "").trim();
   return (
-    GENRE_PLAYLIST_NAMES[trimmed.toLowerCase()] ||
+    GENRE_PLAYLIST_NAMES.get(trimmed.toLowerCase()) ||
     `${prefix}${trimmed || "Unknown"}`
   );
 }

@@ -15,32 +15,32 @@ export function parseConfidence(value) {
   throw new Error("Confidence must be exact, high, medium, or low.");
 }
 
-const GENRE_PLAYLIST_NAMES = {
-  pop: "Main Character Pop",
-  "rap/hip hop": "Cipher & Smoke",
-  hiphop: "Cipher & Smoke",
-  "hip hop": "Cipher & Smoke",
-  rock: "Full Stack Rock",
-  dance: "Floor Never Closes",
-  "r&b": "Soft Lights R&B",
-  alternative: "Left of the Dial",
-  electro: "Neon After Hours",
-  electronic: "Neon After Hours",
-  folk: "Front Porch Folk",
-  reggae: "Sunshine Pressure",
-  jazz: "After Hours Jazz",
-  country: "Two-Lane Country",
-  classical: "Quiet Concert Hall",
-  metal: "Teeth of Metal",
-  blues: "Bottleneck Blues",
-  soul: "Pocket Full of Groove",
-  funk: "Pocket Full of Groove",
-  unknown: "Genre? What Genre?",
-};
+const GENRE_PLAYLIST_NAMES = new Map([
+  ["pop", "Main Character Pop"],
+  ["rap/hip hop", "Cipher & Smoke"],
+  ["hiphop", "Cipher & Smoke"],
+  ["hip hop", "Cipher & Smoke"],
+  ["rock", "Full Stack Rock"],
+  ["dance", "Floor Never Closes"],
+  ["r&b", "Soft Lights R&B"],
+  ["alternative", "Left of the Dial"],
+  ["electro", "Neon After Hours"],
+  ["electronic", "Neon After Hours"],
+  ["folk", "Front Porch Folk"],
+  ["reggae", "Sunshine Pressure"],
+  ["jazz", "After Hours Jazz"],
+  ["country", "Two-Lane Country"],
+  ["classical", "Quiet Concert Hall"],
+  ["metal", "Teeth of Metal"],
+  ["blues", "Bottleneck Blues"],
+  ["soul", "Pocket Full of Groove"],
+  ["funk", "Pocket Full of Groove"],
+  ["unknown", "Genre? What Genre?"],
+]);
 
 export function playlistTitleForGenre(genre, prefix = "Favorites · ") {
   const trimmed = (genre || "").trim();
-  const mapped = GENRE_PLAYLIST_NAMES[trimmed.toLowerCase()];
+  const mapped = GENRE_PLAYLIST_NAMES.get(trimmed.toLowerCase());
   if (mapped) return mapped;
   return `${prefix}${trimmed || "Unknown"}`;
 }
