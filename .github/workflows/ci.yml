@@ -33,12 +33,12 @@ jobs:
 
       - name: Check shell syntax
         run: |
-          for s in scripts/*.sh bin/raybin-config; do
+          for s in scripts/*.sh bin/raybin bin/raybin-config; do
             sh -n "$s"
           done
 
       - name: Lint shell scripts
-        run: shellcheck --severity=error scripts/*.sh bin/raybin-config extensions/system/assets/runner-report.sh
+        run: shellcheck --severity=error scripts/*.sh bin/raybin bin/raybin-config extensions/system/assets/runner-report.sh
 
       - name: Run script tests
         run: node --test --test-reporter=spec tests/*.test.mjs

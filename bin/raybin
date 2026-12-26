@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+script_path=$0
+case "$script_path" in
+  */*) ;;
+  *) script_path=$(command -v "$script_path" || printf '%s\n' "$script_path") ;;
+esac
+
+while [ -L "$script_path" ]; do
+  link_target=$(readlink "$script_path")
+  case "$link_target" in
+    /*) script_path=$link_target ;;
+    *) script_path="$(dirname "$script_path")/$link_target" ;;
+  esac
+done
+
+script_dir=$(cd "$(dirname "$script_path")" && pwd)
+exec "$script_dir/raybin-config" "$@"

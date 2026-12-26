@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { startConfigServer } from "../tools/config-ui/server.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const raybinPath = join(root, "bin", "raybin");
 const binPath = join(root, "bin", "raybin-config");
 const scriptPath = join(root, "scripts", "configure-raybin.sh");
 
@@ -117,8 +118,18 @@ test("config-ui server enforces token/origin, initializes files, saves validated
   assert.equal(checkResp.status, 200);
   assert.equal((await checkResp.json()).checks.config.ok, true);
 
-  // CLI wrapper & Raycast launcher --check
+  // CLI wrappers & Raycast launcher --check
   const env = { ...process.env, RAYBIN_CONFIG_DIR: dir };
+  assert.equal(spawnSync(raybinPath, ["--check"], { env }).status, 0);
   assert.equal(spawnSync(binPath, ["--check"], { env }).status, 0);
   assert.equal(spawnSync(scriptPath, ["--check"], { env }).status, 0);
+
+  // Symlinked bin/raybin invoked via absolute path and PATH
+  const linkDir = tempDir(t);
+  const linkedRaybin = join(linkDir, "raybin");
+  symlinkSync(raybinPath, linkedRaybin);
+  assert.equal(spawnSync(linkedRaybin, ["--check"], { env }).status, 0);
+  const pathEnv = { ...env, PATH: `${linkDir}:${process.env.PATH}` };
+  assert.equal(spawnSync("raybin", ["--check"], { env: pathEnv }).status, 0);
+  assert.equal(spawnSync(raybinPath, ["--help"], { env, encoding: "utf8" }).status, 0);
 });
