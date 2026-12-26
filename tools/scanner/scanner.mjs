@@ -56,7 +56,8 @@ export function isTargetFile(filePath) {
   const ext = extname(filePath).toLowerCase();
   for (const pattern of TARGET_FILES) {
     if (pattern.includes("*")) {
-      const rx = new RegExp("^" + pattern.replace(/\./g, "\\.").replace(/\*/g, ".*") + "$");
+      const escaped = pattern.replace(/[.+^${}()|[\]\\?]/g, "\\$&").replace(/\*/g, ".*");
+      const rx = new RegExp(`^${escaped}$`);
       if (rx.test(fileName)) return true;
     } else if (fileName === pattern) {
       return true;

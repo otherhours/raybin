@@ -25,6 +25,10 @@ test("music source parsers handle KEXP, NTS, and Bandcamp", () => {
   assert.equal(parseKexpPlays({ results: [{ id: 5, song: "Hi", artist: "Lo" }] }).length, 1);
   assert.equal(parseNtsEpisode({ embeds: { tracklist: { results: [{ uid: "u", artist: "A", title: "B" }] } } }).length, 1);
   assert.equal(parseBandcampRss('<item><title>Alpha, "Beta"</title><guid>1</guid></item>').length, 1);
+  assert.deepEqual(
+    parseBandcampRss('<item><title>Alpha &amp;amp; Co, &quot;&amp;lt;Beta&amp;gt;&quot;</title><guid>2</guid></item>'),
+    [{ sourceId: "2", artist: "Alpha &amp; Co", title: "&lt;Beta&gt;", source: "bandcamp" }],
+  );
 });
 
 test("music PKCE URL builder and CLI --check / hidden / discover dry-run", async (t) => {

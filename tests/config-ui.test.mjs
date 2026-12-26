@@ -118,6 +118,37 @@ test("config-ui server enforces token/origin, initializes files, saves validated
   assert.equal(checkResp.status, 200);
   assert.equal((await checkResp.json()).checks.config.ok, true);
 
+  // Malformed JSON and non-object JSON return clean 400 validation errors
+  const badJson = await fetch(`${base}/api/config`, { method: "POST", headers: auth, body: "{invalid" });
+  assert.equal(badJson.status, 400);
+  assert.deepEqual(await badJson.json(), { error: "Invalid JSON request body." });
+
+  const nonObject = await fetch(`${base}/api/config`, { method: "POST", headers: auth, body: "null" });
+  assert.equal(nonObject.status, 400);
+  assert.deepEqual(await nonObject.json(), { error: "Expected a JSON object request body." });
+
+  // Unexpected internal errors never expose exception details or stack traces
+  const failingService = await startConfigServer({
+    configDir: dir,
+    port: 0,
+    checkRunner: async () => {
+      throw new Error("secret internal path /private/example");
+    },
+  });
+  t.after(() => {
+    failingService.server.closeAllConnections();
+    failingService.server.close();
+  });
+  const failResp = await fetch(`http://${failingService.host}/api/check`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${failingService.token}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(failResp.status, 500);
+  const failText = await failResp.text();
+  assert.equal(failText.includes("secret internal path"), false);
+  assert.deepEqual(JSON.parse(failText), { error: "Internal server error." });
+
   // CLI wrappers & Raycast launcher --check
   const env = { ...process.env, RAYBIN_CONFIG_DIR: dir };
   assert.equal(spawnSync(raybinPath, ["--check"], { env }).status, 0);
