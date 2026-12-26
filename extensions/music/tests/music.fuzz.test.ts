@@ -7,8 +7,8 @@ import {
   playlistTitleForGenre,
 } from "../src/music";
 
-test("parseBandcampRss handles arbitrary input without throwing and returns trimmed records", () => {
-  fc.assert(
+test("parseBandcampRss handles arbitrary input without throwing and returns trimmed records", async () => {
+  await fc.assert(
     fc.property(fc.string(), fc.string(), (raw, title) => {
       const inputs = [raw, `<rss><channel><item><title>${title}</title></item></channel></rss>`];
       for (const xml of inputs) {
@@ -25,7 +25,7 @@ test("parseBandcampRss handles arbitrary input without throwing and returns trim
   );
 });
 
-test("parseBandcampRss never double-unescapes nested XML entities", () => {
+test("parseBandcampRss never double-unescapes nested XML entities", async () => {
   const token = fc.stringMatching(/^[A-Za-z0-9]{1,12}$/);
   const nestedEntity = fc.constantFrom(
     ["&amp;lt;", "&lt;"],
@@ -35,7 +35,7 @@ test("parseBandcampRss never double-unescapes nested XML entities", () => {
     ["&amp;#39;", "&#39;"],
   );
 
-  fc.assert(
+  await fc.assert(
     fc.property(token, token, nestedEntity, token, (prefix, suffix, [encoded, expected], guid) => {
       const xml = `<item><title>${prefix} ${encoded} ${suffix}, &quot;${encoded} ${suffix}&quot;</title><guid>${guid}</guid></item>`;
       const tracks = parseBandcampRss(xml);
@@ -48,7 +48,7 @@ test("parseBandcampRss never double-unescapes nested XML entities", () => {
   );
 });
 
-test("groupByGenre enforces minTracks, sorts descending, and preserves track counts", () => {
+test("groupByGenre enforces minTracks, sorts descending, and preserves track counts", async () => {
   const genreArb = fc.stringMatching(/^[A-Za-z ]{0,16}$/);
   const trackArb = fc.record({
     id: fc.stringMatching(/^[A-Za-z0-9:_-]{1,12}$/),
@@ -58,7 +58,7 @@ test("groupByGenre enforces minTracks, sorts descending, and preserves track cou
     genre: fc.option(genreArb, { nil: undefined }),
   });
 
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(trackArb, { maxLength: 40 }), fc.integer({ min: 1, max: 10 }), (tracks, minTracks) => {
       const groups = groupByGenre(tracks, minTracks);
       const expectedCounts = new Map<string, number>();
@@ -87,8 +87,11 @@ test("groupByGenre enforces minTracks, sorts descending, and preserves track cou
   );
 });
 
-test("playlistTitleForGenre always returns a non-empty title", () => {
-  fc.assert(
+test("playlistTitleForGenre always returns a non-empty title", async () => {
+  for (const key of ["__proto__", "constructor", "toString"]) {
+    assert.equal(playlistTitleForGenre(key), `Favorites · ${key}`);
+  }
+  await fc.assert(
     fc.property(fc.string(), (genre) => {
       const title = playlistTitleForGenre(genre);
       assert.equal(typeof title, "string");

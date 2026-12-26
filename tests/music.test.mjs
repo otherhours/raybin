@@ -19,6 +19,8 @@ test("music confidence matcher ranks ISRC > exact > partial > low", () => {
   assert.equal(meetsConfidence("high", "medium"), true);
   assert.equal(meetsConfidence("low", "medium"), false);
   assert.equal(groupTracksByGenre([{ genre: "Rock" }, { genre: "Rock" }], 2)[0].playlistName, "Full Stack Rock");
+  assert.equal(groupTracksByGenre([{ genre: "__proto__" }, { genre: "__proto__" }], 2)[0].playlistName, "Favorites · __proto__");
+  assert.equal(groupTracksByGenre([{ genre: "constructor" }, { genre: "constructor" }], 2)[0].playlistName, "Favorites · constructor");
 });
 
 test("music source parsers handle KEXP, NTS, and Bandcamp", () => {
