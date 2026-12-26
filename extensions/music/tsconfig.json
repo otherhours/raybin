@@ -4,14 +4,14 @@
     "lib": [
       "ES2023"
     ],
-    "module": "commonjs",
+    "module": "ESNext",
     "target": "ES2023",
     "strict": true,
     "isolatedModules": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "moduleResolution": "node",
+    "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "noEmit": true
   },
