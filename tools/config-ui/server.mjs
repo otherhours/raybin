@@ -130,6 +130,14 @@ const STARTER_PRESETS = {
 
 const STARTER_ICONS_MAP = { entries: [] };
 
+class RequestError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+    this.publicMessage = message;
+  }
+}
+
 function atomicWrite(filePath, content, mode = 0o644) {
   mkdirSync(dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.tmp`;
@@ -179,16 +187,25 @@ function serializeEnvFile(entries) {
 
 async function readJsonBody(request, maxBytes = 262144) {
   if (!request.headers["content-type"]?.startsWith("application/json")) {
-    throw new Error("Expected application/json request body.");
+    throw new RequestError("Expected application/json request body.");
   }
   const chunks = [];
   let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > maxBytes) throw new Error("Request body too large.");
+    if (length > maxBytes) throw new RequestError("Request body too large.");
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new RequestError("Invalid JSON request body.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new RequestError("Expected a JSON object request body.");
+  }
+  return parsed;
 }
 
 async function runDoctorChecks(dir) {
@@ -254,36 +271,36 @@ function buildState(dir) {
 
 function validateConfigObject(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new Error("Config must be a JSON object.");
+    throw new RequestError("Config must be a JSON object.");
   }
   const normalized = { ...input, schemaVersion: 1 };
   const url = normalized.atlas?.url;
   if (url && (typeof url !== "string" || !url.startsWith("https://"))) {
-    throw new Error("atlas.url must be empty or start with https://");
+    throw new RequestError("atlas.url must be empty or start with https://");
   }
   const smbUrl = normalized.media?.smbUrl;
   if (smbUrl && (typeof smbUrl !== "string" || !/^smb:\/\/[^/\s]+/i.test(smbUrl))) {
-    throw new Error("media.smbUrl must be empty or start with smb://");
+    throw new RequestError("media.smbUrl must be empty or start with smb://");
   }
   const runnerAlias = normalized.system?.runnerSshAlias;
   if (runnerAlias && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(runnerAlias)) {
-    throw new Error("system.runnerSshAlias must be a valid SSH config alias.");
+    throw new RequestError("system.runnerSshAlias must be a valid SSH config alias.");
   }
   return normalized;
 }
 
 function validatePresetsObject(input) {
   if (!input || typeof input !== "object" || !input.presets || typeof input.presets !== "object" || Array.isArray(input.presets)) {
-    throw new Error('Expected { "presets": { ... }, "excludeGlobs": [...] }.');
+    throw new RequestError('Expected { "presets": { ... }, "excludeGlobs": [...] }.');
   }
   for (const [name, paths] of Object.entries(input.presets)) {
-    if (!name.trim()) throw new Error("Preset name cannot be empty.");
+    if (!name.trim()) throw new RequestError("Preset name cannot be empty.");
     if (!Array.isArray(paths) || paths.some((p) => typeof p !== "string")) {
-      throw new Error(`Preset "${name}" must be an array of folder paths.`);
+      throw new RequestError(`Preset "${name}" must be an array of folder paths.`);
     }
   }
   if (input.excludeGlobs !== undefined && (!Array.isArray(input.excludeGlobs) || input.excludeGlobs.some((g) => typeof g !== "string"))) {
-    throw new Error("excludeGlobs must be an array of strings.");
+    throw new RequestError("excludeGlobs must be an array of strings.");
   }
   return {
     ...(typeof input.$comment === "string" ? { $comment: input.$comment } : {}),
@@ -294,11 +311,11 @@ function validatePresetsObject(input) {
 
 function validateIconsMapObject(input) {
   if (!input || typeof input !== "object" || !Array.isArray(input.entries)) {
-    throw new Error('Expected { "entries": [{ "icon": "...", "app": "..." }] }.');
+    throw new RequestError('Expected { "entries": [{ "icon": "...", "app": "..." }] }.');
   }
   for (const entry of input.entries) {
     if (!entry || typeof entry.icon !== "string" || typeof entry.app !== "string") {
-      throw new Error('Each icon mapping requires string "icon" and "app" fields.');
+      throw new RequestError('Each icon mapping requires string "icon" and "app" fields.');
     }
   }
   return {
@@ -345,7 +362,12 @@ export async function startConfigServer({
       ) {
         return sendJson(403, { error: "Origin not allowed." });
       }
-      const url = new URL(request.url, `http://${host}`);
+      let url;
+      try {
+        url = new URL(request.url, `http://${host}`);
+      } catch {
+        throw new RequestError("Invalid request URL.");
+      }
 
       const staticEntry = STATIC_FILES.get(url.pathname);
       if (request.method === "GET" && staticEntry) {
@@ -402,7 +424,7 @@ export async function startConfigServer({
       if (url.pathname === "/api/atlas-url") {
         const raw = typeof body.url === "string" ? body.url.trim() : "";
         if (raw && !raw.startsWith("https://")) {
-          throw new Error("Atlas URL must be empty or start with https://");
+          throw new RequestError("Atlas URL must be empty or start with https://");
         }
         atomicWrite(join(configDir, "atlas-url"), `${raw}\n`);
         return sendJson(200, { ok: true, state: buildState(configDir) });
@@ -429,7 +451,7 @@ export async function startConfigServer({
       if (url.pathname === "/api/secrets") {
         const key = typeof body.key === "string" ? body.key.trim() : "";
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-          throw new Error("Secret key must match [A-Za-z_][A-Za-z0-9_]*.");
+          throw new RequestError("Secret key must match [A-Za-z_][A-Za-z0-9_]*.");
         }
         const file = join(configDir, "secrets.env");
         const current = existsSync(file) ? parseEnvFile(readFileSync(file, "utf8")) : {};
@@ -437,8 +459,8 @@ export async function startConfigServer({
           delete current[key];
         } else {
           const value = typeof body.value === "string" ? body.value.trim() : "";
-          if (!value) throw new Error("Provide a secret value or op:// reference (or use Remove).");
-          if (/[\0\r\n]/.test(value)) throw new Error("Secret value must not contain newlines.");
+          if (!value) throw new RequestError("Provide a secret value or op:// reference (or use Remove).");
+          if (/[\0\r\n]/.test(value)) throw new RequestError("Secret value must not contain newlines.");
           current[key] = value;
         }
         atomicWrite(file, serializeEnvFile(current), 0o600);
@@ -453,7 +475,12 @@ export async function startConfigServer({
       return sendJson(404, { error: "Not found." });
     } catch (error) {
       if (!response.headersSent) {
-        sendJson(400, { error: error instanceof Error ? error.message : String(error) });
+        if (error instanceof RequestError) {
+          sendJson(error.status, { error: error.publicMessage });
+        } else {
+          console.error(error);
+          sendJson(500, { error: "Internal server error." });
+        }
       } else {
         response.end();
       }

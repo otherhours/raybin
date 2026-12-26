@@ -27,10 +27,12 @@ test("parses KEXP plays and Bandcamp RSS feeds", () => {
     <rss><channel>
       <item><title>Band One, “Echoes”</title><guid>g1</guid></item>
       <item><title>Album of the Day: Skip</title><guid>g2</guid></item>
+      <item><title>Band &amp;amp; Co, &quot;&amp;lt;Song&amp;gt;&quot;</title><guid>g3</guid></item>
     </channel></rss>
   `;
   assert.deepEqual(parseBandcampRss(xml), [
     { id: "bandcamp:g1", artist: "Band One", title: "Echoes", source: "bandcamp" },
+    { id: "bandcamp:g3", artist: "Band &amp; Co", title: "&lt;Song&gt;", source: "bandcamp" },
   ]);
 });
 

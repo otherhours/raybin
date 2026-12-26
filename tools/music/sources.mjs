@@ -4,16 +4,22 @@ export const SOURCE_PLAYLIST_NAMES = {
   bandcamp: "From Bandcamp Daily",
 };
 
+const XML_ENTITIES = new Map([
+  ["&amp;", "&"],
+  ["&lt;", "<"],
+  ["&gt;", ">"],
+  ["&quot;", '"'],
+  ["&#39;", "'"],
+  ["&#8217;", "’"],
+  ["&#8220;", "“"],
+  ["&#8221;", "”"],
+]);
+
 function decodeXmlEntities(text) {
-  return text
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&#8217;", "’")
-    .replaceAll("&#8220;", "“")
-    .replaceAll("&#8221;", "”");
+  return text.replace(
+    /&(?:amp|lt|gt|quot|#39|#8217|#8220|#8221);/g,
+    (entity) => XML_ENTITIES.get(entity) ?? entity,
+  );
 }
 
 export function parseKexpPlays(data) {

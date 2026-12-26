@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { planIcons, run as runIcons } from "../tools/apply-app-icons.mjs";
-import { scanFile, scanFolder } from "../tools/scanner/scanner.mjs";
+import { isTargetFile, scanFile, scanFolder } from "../tools/scanner/scanner.mjs";
 import { runCli as runScannerCli } from "../tools/scanner/cli.mjs";
 import { appendToDownloadLog, downloadVideo, fetchPlaylistEntries, getDownloadedVideoIds, isValidYouTubeUrl, loadYtdlConfig } from "../tools/youtube-dl/lib.mjs";
 
@@ -175,6 +175,12 @@ test("scanner detects synthetic tokens, skips op:// and env refs, and loads JSON
   const folder = scanFolder({ folderPath: target });
   assert.equal(folder.totalMatches, 1);
   assert.equal(runScannerCli(["demo"], env), 1);
+
+  assert.equal(isTargetFile("/tmp/.env.local"), true);
+  assert.equal(isTargetFile("/tmp/config.yaml"), true);
+  assert.equal(isTargetFile("/tmp/configXyaml"), false);
+  assert.equal(isTargetFile("/tmp/settings.json"), true);
+  assert.equal(isTargetFile("/tmp/unrelated.bin"), false);
 });
 
 test("youtube-dl validates URLs, requires downloadPath, rejects bad smbUrl, and tracks log IDs", async (t) => {

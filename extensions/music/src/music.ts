@@ -84,16 +84,22 @@ export function groupByGenre(
     .sort((a, b) => b.tracks.length - a.tracks.length);
 }
 
+const XML_ENTITIES = new Map<string, string>([
+  ["&amp;", "&"],
+  ["&lt;", "<"],
+  ["&gt;", ">"],
+  ["&quot;", '"'],
+  ["&#39;", "'"],
+  ["&#8217;", "’"],
+  ["&#8220;", "“"],
+  ["&#8221;", "”"],
+]);
+
 function decodeXml(text: string): string {
-  return text
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&#8217;", "’")
-    .replaceAll("&#8220;", "“")
-    .replaceAll("&#8221;", "”");
+  return text.replace(
+    /&(?:amp|lt|gt|quot|#39|#8217|#8220|#8221);/g,
+    (entity) => XML_ENTITIES.get(entity) ?? entity,
+  );
 }
 
 export function parseKexpPlays(data: {
