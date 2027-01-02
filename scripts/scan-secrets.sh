@@ -13,6 +13,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
 repo_root=$(cd "$script_dir/.." && pwd)
+. "$repo_root/lib/env.sh"
 scanner="$repo_root/tools/scanner/cli.mjs"
 
 if ! command -v node >/dev/null 2>&1; then
