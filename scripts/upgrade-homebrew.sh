@@ -60,6 +60,7 @@ if [ "${1:-}" = --run ]; then
 fi
 
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+. "$repo_root/lib/env.sh"
 
 cfg_get() {
   if command -v node >/dev/null 2>&1 && [ -f "$config_cli" ]; then

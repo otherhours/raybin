@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -163,4 +163,25 @@ test("config-ui server enforces token/origin, initializes files, saves validated
   const pathEnv = { ...env, PATH: `${linkDir}:${process.env.PATH}` };
   assert.equal(spawnSync("raybin", ["--check"], { env: pathEnv }).status, 0);
   assert.equal(spawnSync(raybinPath, ["--help"], { env, encoding: "utf8" }).status, 0);
+});
+
+test("launcher scripts find node in mise shims under a minimal Raycast PATH", (t) => {
+  const dir = tempDir(t);
+  const cfgDir = join(dir, "cfg");
+  const fakeHome = join(dir, "home");
+  const shimsDir = join(fakeHome, ".local", "share", "mise", "shims");
+  mkdirSync(cfgDir, { recursive: true });
+  writeFileSync(join(cfgDir, "config.json"), JSON.stringify({ schemaVersion: 1 }));
+  mkdirSync(shimsDir, { recursive: true });
+  symlinkSync(process.execPath, join(shimsDir, "node"));
+
+  const env = {
+    HOME: fakeHome,
+    PATH: "/usr/bin:/bin",
+    RAYBIN_CONFIG_DIR: cfgDir,
+  };
+  const scriptRes = spawnSync(scriptPath, ["--check"], { env, encoding: "utf8" });
+  assert.equal(scriptRes.status, 0, scriptRes.stderr);
+  const binRes = spawnSync(binPath, ["--check"], { env, encoding: "utf8" });
+  assert.equal(binRes.status, 0, binRes.stderr);
 });
